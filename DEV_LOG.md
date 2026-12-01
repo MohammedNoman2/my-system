@@ -1,12 +1,15 @@
 # DEV_LOG (الخريطة المعمارية ونقطة التوقف للمهندسين)
 
-## Current Project Status (الوضع الراهن المكتمل)
-- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان تماماً ومستقران. تم تطبيق كافة الترحيلات (Alembic) وعزل قاعدة البيانات محلياً.
+## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 6-C والإيداع e10c652)
+- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي `v4.0` في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (9 ترحيلات حتى `a3b4c5d6e7f8 (head)`) لترقية القواعد القائمة.
+- **حالة التحقق والإطلاق**:
+  - اجتياز **25/25 اختباراً نشطاً** على SQLite، واجتياز وظيفة `postgres-verification` (`postgres:16-alpine`) في GitHub Actions بنجاح كامل (التشغيل `46069588674` للإيداع `e10c652`)، واجتياز `tsc -b && vite build`.
+  - اجتياز الاختبار الحي الشامل عبر متصفح Chrome بنسبة 100% والموثق في [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) مع السجل التاريخي الكامل للمراحل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md).
 - **الوظائف المنجزة 100%**:
-  - نظام المصادقة وصلاحيات الأدوار (Tokens via HttpOnly Cookies).
-  - إدارة 5 أنواع من الحجوزات (طيران، نقل، تأشيرات، جوازات، طرود) بروابط فريدة `PREFIX-XXXX`.
-  - معمارية القيد المزدوج (Double-Entry Ledger) عبر `journal_entries` تعمل بثبات لتعويض الرصيد الديناميكي.
-  - إدارة الورديات النقدية (Shifts) وسندات القبض/الصرف (`v2`)، وربط العمليات تلقائياً بالوردية النشطة.
+  - نظام المصادقة (`HttpOnly Cookies` + `CSRF` + تقييد الدخول `10/minute` بدعم `Redis`/`memory://`) وصلاحيات الأدوار (`RBAC`).
+  - إدارة 5 أنواع من الحجوزات الفردية والجماعية (`batch` و`transport-batch`) بروابط فريدة `PREFIX-XXXX`، والاسم الثلاثي واللقب وفئات الطيران ومكتب الجوازات.
+  - معمارية القيد المزدوج متعددة العملات (`YER`/`SAR`/`USD`)، فصل الصندوق (`1101`) عن البنوك (`1102`)، الرصيد الدائن، قفل الفترة المحاسبية، 9 تقارير، والنسخ الاحتياطي المزدوج، وإصلاح جمع العملات في `/finance`.
+  - إدارة الورديات النقدية متعددة العملات (`SH-XXXX`)، تنبيهات السفر 48 ساعة مع روابط واتساب، وسندات القبض/الصرف المتعددة التخصيصات باشتقاق سعر الصرف من الخادم.
 
 ## The Exact Stop Point (نقطة التوقف الفعلية)
 **توقف التطوير تحديداً عند:** محاولة بناء وتطوير **"محرك كشف الحسابات المتعدد العملات وتقارير المبيعات الشاملة"**.
@@ -352,9 +355,22 @@
   - تجميع إجمالي المقبوضات والمدفوعات والمصروفات عبر `summarizeByCurrency` منفصلاً حسب كل عملة (`byCurrency`) مع احتساب المعادل الدقيق بالريال اليمني (`totalYer`) بدلاً من الجمع المباشر للأرقام المختلطة العملات.
   - تحديث بطاقات الملخص المالي الثلاث لعرض المعادل الإجمالي بـ `YER` مع شارات تفصيلية للمبلغ الفعلي بكل عملة، واجتياز فحص `npx tsc --noEmit` وبناء الواجهة الأمامية `npm run build` بنجاح بدون أخطاء.
 
-## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 6-B)
-- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A`, `Stage 4-B`, `Stage 4-C`, `Stage 4-D`, `Stage 5-A1`, `Stage 5-A2`, `Stage 5-A3`, `Stage 5-A4`, `Stage 5-A5`, `Stage 5-B`, `Stage 5-B2`, `Stage 5-B3`, `Stage 5-B4`, `Stage 5-C`, `Stage 6-A`, `Stage 6-B`.
-- **بوابات التحقق الآلي**: اجتياز حزمة `pytest` الموحدة (25 اختباراً شاملاً لكافة المراحل المحاسبية والأمنية وتكامل القنوات وتعدد عملات الورديات وقفل الفترة والمطابقة اليومية وتعدد تخصيصات التذاكر وترقيات النقل البري وتعدد مسافري الطيران وتصنيف الفئات والاسم الثلاثي واللقب واشتقاق أسعار الصرف الحية من الخادم وتشديد مطابقة العملاء وطباعة الدفعة والتذكرة الحرارية الأفقية ومكتب الجوازات وتنبيهات السفر وواتساب وفلاتر التدقيق وحماية تسجيل الدخول وإطلاق `429` الحقيقي مع دعم Redis) بنسبة 100%، وتطبيق ترحيل Alembic بنجاح (`a3b4c5d6e7f8 (head)`), وخلو المشروع من بايتات `UTF-8 BOM`، واجتياز `npx tsc --noEmit` ونجاح بناء الواجهة الأمامية (`npm run build`) بعد إصلاح ملخص العملات في `/finance`.
+## Stage 6-C Completed: PostgreSQL Compatibility Fix & Full CI Verification (الدفعة 6-C)
+- **إصلاح توافق الترحيل الأول مع PostgreSQL** ([0dbfa8a9c1fc_refactor_erp_double_entry.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/alembic/versions/0dbfa8a9c1fc_refactor_erp_double_entry.py)):
+  - اكتشاف لهجة `postgresql` لتوليد صياغة `ON CONFLICT (...) DO NOTHING` واستخدام القيم المنطقية الصريحة `True` بدلاً من صياغة SQLite (`INSERT OR IGNORE` و`1`), مع فحص وجود جدولي `customers` و`suppliers` عبر `sa.inspect(conn)` قبل ترحيل الأرصدة الافتتاحية.
+- **اختبار التحقق الشامل على PostgreSQL 16 الحقيقي** ([test_stage6_c_postgres.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage6_c_postgres.py)):
+  - تغطية تهيئة المخطط عبر `Base.metadata.create_all` (مسار التثبيت الإنتاجي الجديد)، والتحقق من رأس Alembic (`a3b4c5d6e7f8`) ودورة `stamp head -> downgrade -1 -> upgrade head`، وإقلاع `lifespan`، و`POST /api/auth/login`، وفلاتر سجل التدقيق، ودورة وردية كاملة (فتح ← حجز طيران ← سند قبض مخصص ← إلغاء حجز ← إغلاق وردية)، ولوحة التحكم، والتقارير التسعة كاملة تحت صرامة `GROUP BY` في PostgreSQL.
+  - توثيق أن التثبيت الإنتاجي الجديد على PostgreSQL يعتمد على `Base.metadata.create_all` في `lifespan`، بينما تُستخدم سلسلة Alembic لترقية قواعد البيانات القائمة فقط.
+- **إضافة وظيفة `postgres-verification` في التكامل المستمر** ([ci.yml](file:///c:/Users/Mohammed/Desktop/my-system/.github/workflows/ci.yml)):
+  - ربط خدمة `postgres:16-alpine` في GitHub Actions واجتياز كافة الوظائف الثلاث (`postgres-verification`, `backend-tests`, `frontend-build`) بنجاح كامل في التشغيل رقم `46069588674` للإيداع `e10c652`.
+
+## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 6-C والتوثيق الشامل v4.0)
+- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A`, `Stage 4-B`, `Stage 4-C`, `Stage 4-D`, `Stage 5-A1`, `Stage 5-A2`, `Stage 5-A3`, `Stage 5-A4`, `Stage 5-A5`, `Stage 5-B`, `Stage 5-B2`, `Stage 5-B3`, `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`.
+- **بوابات التحقق الآلي والتوثيق**:
+  - اجتياز حزمة `pytest -v` (25 اختباراً نشطاً على SQLite + تخطي اختبار PostgreSQL محلياً عند غياب `DATABASE_URL`).
+  - اجتياز وظيفة `postgres-verification` على `postgres:16-alpine` وكامل CI على GitHub Actions (`e10c652` — التشغيل `46069588674`).
+  - اجتياز فحص `npx tsc --noEmit` وبناء الواجهة الأمامية `npm run build` واختبار القبول الحي الشامل [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md).
+  - توحيد المرجع الرسمي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md) (الإصدار `4.0`) وإنشاء السجل التوثيقي الشامل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) بترميز `UTF-8` بدون BOM، مع بقاء الخطوة اليدوية الوحيدة قبل الإطلاق الفعلي وهي تجربة الطباعة الحرارية (`80mm × 60mm`) على الورق.
 
 
 

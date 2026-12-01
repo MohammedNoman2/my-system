@@ -1,48 +1,46 @@
-# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 3.2 — بعد إتمام الدفعات الجراحية 4-A إلى 4-D)
+# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.0 — ما بعد إتمام Stage 6-C والاختبار الحي الشامل)
+
+- **آخر تحديث:** `2026-12-01`
+- **الإصدار المرجعي الحالي:** `v4.0 Production-Ready (Post Stage 6-C — Commit e10c652)`
+- **وثائق السجل والقبول المرتبطة:** [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) | [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) | [DEV_LOG.md](file:///c:/Users/Mohammed/Desktop/my-system/DEV_LOG.md)
 
 ## Advanced Reservation Platform — منصة الحجوزات المتقدمة (عالم النقل)
 
 ## 1. نظرة عامة على النظام (System Overview)
 
-**نظام ARP (Advanced Reservation Platform)** هو نظام تخطيط موارد مؤسسية وحجوزات (Travel ERP) مصمم لمكاتب السفر والسياحة والنقل البري وتخليص المعاملات والشحن. يجمع النظام بين إدارة **5 قطاعات تشغيلية للحجوزات** وبين **محرك محاسبي متكامل بالقيد المزدوج (Double-Entry Ledger)** متعدد العملات (`YER`, `SAR`, `USD`)، مع إدارة الورديات النقدية (`Cash Shifts`)، وتخصيص السداد المتقاطع (`Cross-Currency Allocations`) بتقريب صارم إلى خانتين عشريتين (`0.01`)، واستهلاك واستعادة الرصيد الدائن المتاح للعميل تلقائياً (`credit_applied`)، وتوحيد المنطقة الزمنية للمكتب على توقيت صنعاء (`UTC+3`).
+**نظام ARP (Advanced Reservation Platform)** هو نظام تخطيط موارد مؤسسية وحجوزات (Travel ERP) مصمم لمكاتب السفر والسياحة والنقل البري وتخليص المعاملات والشحن. يجمع النظام بين إدارة **5 قطاعات تشغيلية للحجوزات** (مع دعم الحجز الجماعي الذري لعدة مسافرين أو مقاعد والاسم الثلاثي واللقب وفئات ركاب الطيران) وبين **محرك محاسبي متكامل بالقيد المزدوج (Double-Entry Ledger)** متعدد العملات (`YER`, `SAR`, `USD`)، مع فصل حسابات الصندوق النقدي (`1101`) عن البنوك والحوالات (`1102`)، وإدارة الورديات النقدية متعددة العملات (`Cash Shifts`)، وقفل الفترات المحاسبية، وتخصيص السداد المتقاطع (`Cross-Currency Allocations`) باشتقاق أسعار الصرف من الخادم وتقريب صارم إلى خانتين عشريتين (`0.01`)، واستهلاك واستعادة الرصيد الدائن المتاح للعميل تلقائياً (`credit_applied`)، وتوحيد المنطقة الزمنية للمكتب على توقيت صنعاء (`UTC+3`).
 
 ## 2. المكدس التقني الفعلي المعتمد (Verified Tech Stack)
 
 ### 2.1 الواجهة الخلفية (`backend/`)
 
-* **الإطار واللغة:** `Python 3.11+` مع `FastAPI >= 0.110.0` وخادم `Uvicorn`، مع معالجات استثناءات مركزية تسجل أخطاء `4xx` و`422` بالتوقيت الدقيق مع الحفاظ على ترويسات الاستجابة.
+* **الإطار واللغة:** `Python 3.11+` (تم التحقق على `3.11` في CI و`3.13` محلياً) مع `FastAPI >= 0.110.0` وخادم `Uvicorn`، مع معالجات استثناءات مركزية تسجل أخطاء `4xx` و`422` بالتوقيت الدقيق مع الحفاظ على ترويسات الاستجابة واستخدام `jsonable_encoder`.
 
-* **قاعدة البيانات والـ ORM:** `SQLAlchemy >= 2.0.28` (نمط غير متزامن بالكامل `AsyncSession`)، مع محرك `aiosqlite` للتطوير المحلي (`backend/arp.db`) و`asyncpg` لقاعدة بيانات `PostgreSQL 16` في الإنتاج (مع عزل المنافذ الداخلية `5432` و`6379` واعتماد متغيرات البيئة في `.env`).
+* **قاعدة البيانات والـ ORM:** `SQLAlchemy >= 2.0.28` (نمط غير متزامن بالكامل `AsyncSession`)، مع محرك `aiosqlite` للتطوير المحلي (`backend/arp.db`) و`asyncpg >= 0.29.0` لقاعدة بيانات `PostgreSQL 16` في الإنتاج (مع عزل المنافذ الداخلية `5432` و`6379` واعتماد متغيرات البيئة في `.env`).
 
-* **إدارة الترحيلات (Migrations):** `Alembic >= 1.13.0` مع دوال الترحيل والتسوية المحاسبية الآمنة (`backfill_historical_bookings`).
+* **إدارة الترحيلات والنسخ الاحتياطي:**
+  * `Alembic >= 1.13.0`: سلسلة ترحيلات رسمية من 9 مراجعات حتى الرأس `a3b4c5d6e7f8 (head)`. **في التثبيت الإنتاجي الجديد على PostgreSQL** يتم إنشاء الجداول عبر `Base.metadata.create_all` في دورة حياة التطبيق (`lifespan`)، بينما تُستخدم سلسلة `Alembic` لترقية قواعد البيانات القائمة فقط.
+  * خدمة النسخ الاحتياطي المزدوج (`backup_service.py`): تدعم `sqlite3.backup()` و`pg_dump` (`postgresql-client-16` في Docker) مع ضغط `gzip` وفحص السلامة الآلي (`PRAGMA integrity_check` وعدد الجداول والسجلات) في `backend/backups/`.
 
 * **الأمان والمصادقة:**
-
-  * تشفير كلمات المرور: `bcrypt >= 4.1.2` و`passlib`.
-
+  * تشفير كلمات المرور: `bcrypt >= 4.1.2` مباشرةً (تمت إزالة مكتبة `passlib` المهملة في `Stage 6-A`).
+  * حارس أسرار الإنتاج (`validate_production_secrets` في `config.py`): يمنع التشغيل في `ENVIRONMENT=production` بمفاتيح افتراضية أو أقصر من 24 حرفاً.
   * رموز الجلسات: `PyJWT >= 2.9.0` مخزنة حصراً داخل `HttpOnly Cookies` (`access_token` و`refresh_token`).
-
   * حماية تزوير الطلبات: `CSRFMiddleware` بنمط `Double-Submit Cookie` (`csrf_token` + ترويسة `X-CSRF-Token`) مع مقارنة زمنية ثابتة آمنة عبر `hmac.compare_digest` وترميز `UTF-8`.
-
-  * تقييد الطلبات: `slowapi >= 0.1.9` (`100/minute` عام، و`20/minute` لمسار تسجيل الدخول).
-
+  * تقييد معدل الطلبات (`rate_limit.py`): `slowapi >= 0.1.9` (`100/minute` عام، و**`10/minute`** لمسار `/api/auth/login` مع معالج `arabic_rate_limit_handler` برمز `429` العربي)، ويدعم تلقائياً مخزن `Redis` عبر `RATE_LIMIT_STORAGE_URI` أو `REDIS_URL` في الإنتاج مع التراجع التلقائي إلى `memory://` محلياً (`in_memory_fallback_enabled=True`).
   * رموز استعادة كلمة المرور: `itsdangerous >= 2.1.2` (صلاحية الرمز 3600 ثانية = ساعة واحدة) مع إرسال البريد عبر `aiosmtplib`.
-
   * فحص المرفوعات: فحص الحجم الأقصى (`2MB`) والتوقيع الثنائي الفعلي (`Magic Bytes`) لصور الشعار (`PNG/JPEG/WEBP`) وحظر ملفات `SVG` لمنع ثغرات `Stored XSS`، مع عزل مسار الرفع عبر `STATIC_UPLOADS_DIR`.
 
 * **المطبوعات والتقارير والـ OCR:**
-
-  * الطباعة وتوليد PDF: `WeasyPrint >= 61.0` مع خطوط `Cairo-Regular.ttf` و`Cairo-Bold.ttf` المحلية، وفحص توفر `WEASYPRINT_AVAILABLE` لتفعيل الحفظ القياسي عبر المتصفح (`Save as PDF`) تلقائياً على بيئات Windows دون تنزيل ملفات تالفة.
-
-  * تصدير الجداول: `openpyxl >= 3.1.2` مع فصل مجاميع العملات والمعادل التقديري بالريال اليمني.
-
-  * القراءة الضوئية للوثائق: `pytesseract >= 0.3.10` + `Pillow` مع الكشف التلقائي عن مسار التثبيت على Windows وتفريق استثناء `TesseractNotFoundError` عن رداءة الصور.
+  * الطباعة وتوليد PDF: `WeasyPrint >= 61.0` مع خطوط `Cairo-Regular.ttf` و`Cairo-Bold.ttf` المحلية، وفحص توفر `WEASYPRINT_AVAILABLE` لتفعيل الحفظ القياسي عبر المتصفح (`Save as PDF`) تلقائياً عند غياب مكتبات النظام، مع دعم تنسيق التذكرة الحرارية الأفقية `80mm × 60mm` في صفحة واحدة مع الشعار بدون إطار مزدوج.
+  * تصدير الجداول: `openpyxl >= 3.1.2` مع فصل مجاميع العملات والمعادل بالريال اليمني.
+  * القراءة الضوئية للوثائق: `pytesseract >= 0.3.10` + `Pillow` مع الكشف التلقائي عن مسار التثبيت على Windows، ودعم MRZ (`P<...`)، وقصر استخراج الـ OCR على رقم الوثيقة وتاريخ الميلاد ومحل الميلاد لإلزام إدخال الاسم الثلاثي واللقب يدوياً بدقة.
 
 ### 2.2 الواجهة الأمامية (`frontend/`)
 
-* **الإطار واللغة:** `React 18.3.1` + `TypeScript 5.6.3` + أداة البناء `Vite 6.0.0`.
+* **الإطار واللغة:** `React 18.3.1` + `TypeScript 5.6.3` + أداة البناء `Vite >= 6.4.4` (مع بروكسي `/api` و`/static` في بيئة التطوير، وتغطية التطبيق بالكامل بمكوّن `ErrorBoundary.tsx`).
 
-* **التصميم والتنسيق:** `Tailwind CSS v4.0.0` عبر `@tailwindcss/vite` (بدون مكتبات مكونات خارجية مثل Shadcn؛ جميع المكونات المشتركة مبنية يدوياً في `src/components/common/`).
+* **التصميم والتنسيق:** `Tailwind CSS v4.0.0` عبر `@tailwindcss/vite` (جميع المكونات المشتركة مبنية يدوياً في `src/components/common/` ومنها `EntityAutocomplete`, `SupplierAutocomplete`, `PassengerNameAutocomplete`, `CustomerSearch`).
 
 * **إدارة الحالة العامة:** `Zustand 5.0.3` عبر 3 مخازن (`authStore.ts`, `settingsStore.ts`, `uiStore.ts`).
 
@@ -56,175 +54,147 @@
 
 تُفرض الصلاحيات من الخادم عبر `backend/app/api/deps.py` (`require_admin`, `require_accountant_or_admin`, `require_booking_role`) وفي الواجهة عبر `ProtectedRoute.tsx`:
 
-| الوحدة / الصلاحية | مدير النظام (`admin`) | المحاسب (`accountant`) | الموظف (`employee`) | 
-| ----- | ----- | ----- | ----- | 
-| **لوحة التحكم (`/dashboard`)** | شاملة (المبيعات، التكاليف، الأرباح، التنبيهات) | شاملة (المبيعات، التكاليف، الأرباح، التنبيهات) | مبيعات وحجوزات الموظف نفسه فقط بدون تكاليف أو أرباح | 
-| **حقل سعر التكلفة (`cost_price`)** | متاح في الإدخال والعرض والتقارير | متاح في الإدخال والعرض والتقارير | **محذوف كلياً من استجابة الخادم (`BookingEmployeeResponse`) ومن شجرة `DOM`** | 
-| **الحجوزات الخمسة (`/bookings`)** | إنشاء، عرض الكل، إلغاء، تأجيل، تغيير مسار، طباعة | عرض ومراجعة الأثر المالي والقيود (لا ينشئ ولا يلغي حجوزات) | إنشاء وعرض وإلغاء وتأجيل حجوزاته الخاصة فقط (خلال 24 ساعة من الإنشاء) | 
-| **السندات المالية والورديات (`/finance`)** | كامل الصلاحيات (قبض، صرف، مصروف، إلغاء سند عكسي، ورديات) | كامل الصلاحيات (قبض، صرف، مصروف، إلغاء سند عكسي، ورديات) | فتح/إغلاق ورديته النقدية وإصدار سندات قبض مرتبطة بحجوزاته | 
-| **العملاء (`/customers`)** | إضافة، تعديل، بحث، كشف حساب | إضافة، تعديل، بحث، كشف حساب | إضافة، بحث، عرض | 
-| **الموردون (`/suppliers`)** | إضافة، تعديل، بحث، كشف حساب | إضافة، تعديل، بحث، كشف حساب | قراءة القائمة لأغراض اختيار المورد في الحجز فقط | 
-| **التقارير (`/reports`)** | جميع التقارير الـ 7 + كشف الحساب المتعدد العملات (`Ledger v3`) | جميع التقارير الـ 7 + كشف الحساب المتعدد العملات (`Ledger v3`) | **تقرير الحجوزات التفصيلي الخاص به فقط** (`employee_id` مفروض من الخادم) | 
-| **الإعدادات والمستخدمون (`/settings`)** | كامل الصلاحيات (بيانات المكتب، الشعار، الصرف، المستخدمون، سجل التدقيق) | غير مصرح | غير مصرح | 
+| الوحدة / الصلاحية | مدير النظام (`admin`) | المحاسب (`accountant`) | الموظف (`employee`) |
+| :--- | :--- | :--- | :--- |
+| **لوحة التحكم (`/dashboard`)** | شاملة (المبيعات، التكاليف، الأرباح، تنبيهات السفر 48س/الجوازات/الديون وواتساب) | شاملة (المبيعات، التكاليف، الأرباح، التنبيهات وواتساب) | مبيعات وحجوزات الموظف نفسه فقط بدون تكاليف أو أرباح، مع التنبيهات الخاصة بنطاقه |
+| **حقل سعر التكلفة (`cost_price`)** | متاح في الإدخال والعرض والتقارير | متاح في الإدخال والعرض والتقارير | **محذوف كلياً من استجابة الخادم (`BookingEmployeeResponse`) ومن شجرة `DOM`** |
+| **الحجوزات الخمسة (`/bookings`)** | إنشاء فردي وجماعي (`batch`/`transport-batch`)، عرض الكل، إلغاء بغرامة، تأجيل، تغيير مسار، طباعة جماعية | عرض ومراجعة الأثر المالي والقيود (لا ينشئ ولا يلغي حجوزات) | إنشاء فردي وجماعي وعرض وإلغاء وتأجيل حجوزاته الخاصة فقط (خلال 24 ساعة من الإنشاء) |
+| **السندات المالية والورديات (`/finance`)** | كامل الصلاحيات (قبض متعدد، صرف، مصروف، إلغاء سند عكسي، ورديات 3 عملات) | كامل الصلاحيات (قبض متعدد، صرف، مصروف، إلغاء سند عكسي، ورديات 3 عملات) | فتح/إغلاق ورديته النقدية متعددة العملات وإصدار سندات قبض مرتبطة بحجوزاته |
+| **العملاء (`/customers`)** | إضافة، تعديل، بحث، كشف حساب | إضافة، تعديل، بحث، كشف حساب | إضافة، بحث، عرض |
+| **الموردون (`/suppliers`)** | إضافة، تعديل، بحث، كشف حساب | إضافة، تعديل، بحث، كشف حساب | قراءة القائمة لأغراض اختيار المورد في الحجز فقط |
+| **التقارير (`/reports`)** | جميع **التقارير الـ 9** (بما فيها `daily_reconciliation` و`passport_tracking`) + كشف الحساب (`Ledger v3`) | جميع **التقارير الـ 9** + كشف الحساب (`Ledger v3`) | **تقرير الحجوزات التفصيلي الخاص به فقط** (`employee_id` مفروض من الخادم) |
+| **الإعدادات والمستخدمون (`/settings`)** | كامل الصلاحيات (بيانات المكتب، الشعار، الصرف، المستخدمون، سجل التدقيق وفلاتره، النسخ الاحتياطي وتنزيله، قفل الفترة المحاسبية) | قراءة تاريخ قفل الفترة فقط (`GET /period-lock`) عبر الواجهة | غير مصرح بالإدارة |
 
-## 4. هيكلة قاعدة البيانات والجداول الـ 20 الفعلية (Database Schema)
+## 4. هيكلة قاعدة البيانات والجداول الـ 21 الفعلية والترحيلات (Database Schema & Alembic)
 
-### 4.1 جداول الهوية والإعدادات والرقابة
+### 4.1 تسلسل ترحيلات Alembic (الرأس الحالي: `a3b4c5d6e7f8`)
+
+| المراجعة (`revision`) | السابق (`down_revision`) | الغرض الأساسي |
+| :--- | :--- | :--- |
+| `0dbfa8a9c1fc` | `None` | تأسيس جداول القيد المزدوج (`accounts`, `journal_entries`, `journal_entry_lines`) وترحيل الأرصدة الافتتاحية (محدّث في `6-C` لدعم `ON CONFLICT DO NOTHING` في PostgreSQL). |
+| `a57c57d255c0` | `0dbfa8a9c1fc` | إضافة `birth_place` في `transport_booking_details` و`logo_data` في `settings`. |
+| `655210f0992f` | `a57c57d255c0` | إضافة `cash_shifts`, `voucher_allocations`, وحقول الإلغاء `is_void` في `financial_transactions`. |
+| `b7c8d9e0f1a2` | `655210f0992f` | مزامنة مخطط المرحلة الرابعة (فهرس `ix_customers_phone_number` غير الفريد + عمود `bookings.credit_applied`). |
+| `c9d0e1f2a3b4` | `b7c8d9e0f1a2` | حقول تعدد العملات (`SAR`/`USD`) للورديات النقدية في `cash_shifts`. |
+| `d0e1f2a3b4c5` | `c9d0e1f2a3b4` | إضافة عمود قفل الفترة المحاسبية `accounting_lock_date` في جدول `settings`. |
+| `e1f2a3b4c5d6` | `d0e1f2a3b4c5` | إضافة `first_middle_name`, `last_name`, `id_type` في النقل البري وإنشاء جدول `transport_infants`. |
+| `f2a3b4c5d6e7` | `e1f2a3b4c5d6` | تعميم `first_middle_name` و`last_name` على الطيران والتأشيرات والجوازات + `passenger_category` في الطيران. |
+| `a3b4c5d6e7f8` *(head)* | `f2a3b4c5d6e7` | إضافة عمود `issuing_office` في `passport_booking_details`. |
+
+> **سياسة التثبيت والترقية:** في التثبيت الإنتاجي الجديد على قاعدة PostgreSQL فارغة يعتمد التطبيق على `Base.metadata.create_all` في `lifespan`؛ بينما تُستخدم سلسلة Alembic أعلاه لترقية قواعد البيانات القائمة وتدقيق سلامة المخطط (`stamp` / `downgrade` / `upgrade`).
+
+### 4.2 جداول الهوية والإعدادات والرقابة
 
 1. **`users`**: بيانات المستخدمين، الأدوار (`admin`, `employee`, `accountant`)، حالة التفعيل (`is_active`)، عداد المحاولات الفاشلة (`failed_login_attempts`)، القفل المؤقت (`locked_until`)، و`refresh_token`.
-
-2. **`settings`**: هوية المكتب (`office_name`, `tagline`, `address`, `phone_numbers`, `email`, `website`, `default_currency`, `footer_text`) والشعار (`logo_image_url` و`logo_data` بصيغة Base64).
-
+2. **`settings`**: هوية المكتب (`office_name`, `tagline`, `address`, `phone_numbers`, `email`, `website`, `default_currency`, `footer_text`)، الشعار (`logo_image_url`, `logo_data` بصيغة Base64)، وحقل قفل الفترة المحاسبية **`accounting_lock_date`** (يُعرض في مسار `/settings/period-lock` مع حالة `is_locked` المشتقة).
 3. **`exchange_rates`**: أسعار الصرف المعتمدة بين العملات (`from_currency`, `to_currency`, `rate`).
-
 4. **`reference_counters`**: العدادات الذرية الـ 10 لتوليد الأرقام التسلسلية بصيغة `{PREFIX}-{XXXX}` باستخدام قفل `SELECT ... FOR UPDATE`:
-
    * الحجوزات: `FL` (طيران)، `TR` (نقل بري)، `VI` (تأشيرات)، `PA` (جوازات)، `PR` (طرود).
-
    * المالية والمحاسبة: `RC` (سند قبض)، `PY` (سند صرف)، `EX` (مصروف)، `JE` (قيد يومية)، `SH` (وردية نقدية).
-
 5. **`audit_logs`**: السجل الرقابي غير القابل للتعديل (`user_id`, `action`, `table_name`, `record_id`, `old_data`, `new_data`, `ip_address`, `user_agent`, `timestamp`).
 
-### 4.2 جداول الأطراف والحجوزات الخمسة
+### 4.3 جداول الأطراف والحجوزات الخمسة وتفاصيلها
 
- 6. **`customers`**: بيانات العملاء (`name`, `phone_number` بفهرس غير فريد `ix_customers_phone_number` مع تطبيع مفتاح اليمن إلى 9 أرقام محلية ودعم مشاركة الهاتف بين أفراد العائلة, `email`, `passport_number`, `id_number`, `nationality`, `address`, `balance`) مع إرجاع `credit_balances` للعملات الثلاث دون استعلامات متكررة (`Batch Query`).
+6. **`customers`**: بيانات العملاء (`name`, `phone_number` بفهرس غير فريد `ix_customers_phone_number` مع تطبيع مفتاح اليمن إلى 9 أرقام محلية ودعم مشاركة الهاتف مع المطابقة الصارمة للأسماء, `email`, `passport_number`, `id_number`, `nationality`, `address`, `balance`) مع إرجاع `credit_balances` للعملات الثلاث.
+7. **`suppliers`**: بيانات الموردين وشركات الطيران والنقل (`name`, `contact_person`, `phone_number`, `service_type`, `address`, `balance`).
+8. **`bookings`**: الجدول الأب لجميع الحجوزات (`booking_id`, `ticket_number`, `type`, `customer_id`, `employee_id`, `supplier_id`, `cost_price`, `selling_price`, `paid_amount`, `credit_applied`, `remaining_amount`, `currency`, `status`: `pending|confirmed|cancelled`, `cancelled_at`, `cancelled_by`, `cancellation_reason`, `refund_amount`).
+9. **`flight_booking_details`**: تفاصيل الطيران (`airline_company`, `flight_number`, `departure_airport`, `arrival_airport`, `departure_date`, `departure_time`, `return_date`, `return_time`, `ticket_type`, `allowed_weight`, `passenger_name`, **`first_middle_name`**, **`last_name`**, **`passenger_category`** [`adult|child|infant`], `passenger_phone`, `passport_number`, `birth_date`, **`birth_place`**, `passport_image_url`).
+10. **`transport_booking_details`**: تفاصيل النقل البري (`transport_company`, `departure_station`, `arrival_station`, `travel_date`, `travel_time`, `passenger_name`, **`first_middle_name`**, **`last_name`**, `passenger_phone`, **`id_type`**, `id_number`, `birth_date`, **`birth_place`**, `id_image_url`) — *بدون حقل `seat_number`*.
+11. **`transport_infants`**: جدول الرضع المرافقين في النقل البري (`booking_id`, `full_name`, `id_type`, `id_number`, `birth_date`, `created_at`) — يظهرون في التقارير الإدارية ويُحجبون من تذكرة الطباعة الحرارية.
+12. **`visa_booking_details`**: تفاصيل التأشيرات (`visa_type`, `application_date`, `applicant_name`, **`first_middle_name`**, **`last_name`**, `applicant_phone`, `passport_number`, `birth_date`, **`birth_place`**, `passport_image_url`) — *بدون حقول `country`, `duration`, `expected_issue_date`*.
+13. **`passport_booking_details`**: تفاصيل الجوازات (`passport_type`: `new|renewal|lost|damaged`, `priority`: `normal|urgent`, **`issuing_office`**, `application_date`, `expected_delivery_date`, `applicant_name`, **`first_middle_name`**, **`last_name`**, `applicant_phone`, `id_number`, `birth_date`, **`birth_place`**, `id_image_url`).
+14. **`parcel_booking_details`**: تفاصيل شحن الطرود (`sender_name`, `sender_phone`, `receiver_name`, `receiver_phone`, `delivery_destination`, `parcel_type` نص حر, `weight`, `content_description`, `shipping_date`) — *بدون حقل `quantity`*.
 
- 7. **`suppliers`**: بيانات الموردين وشركات الطيران والنقل (`name`, `contact_person`, `phone_number`, `service_type`, `address`, `balance`).
+### 4.4 جداول المنظومة المحاسبية (Double-Entry ERP) والورديات
 
- 8. **`bookings`**: الجدول الأب لجميع الحجوزات (`booking_id`, `ticket_number`, `type`, `customer_id`, `employee_id`, `supplier_id`, `cost_price`, `selling_price`, `paid_amount`, `credit_applied` لتوثيق الرصيد الدائن المخصوم واستعادته عند الإلغاء, `remaining_amount`, `currency`, `status`: `pending|confirmed|cancelled`, `cancelled_at`, `cancelled_by`, `cancellation_reason`, `refund_amount`).
-
- 9. **`flight_booking_details`**: تفاصيل الطيران (`airline_company`, `flight_number`, `departure_airport`, `arrival_airport`, `departure_date`, `departure_time`, `return_date`, `return_time`, `ticket_type`, `allowed_weight`, `passenger_name`, `passenger_phone`, `passport_number`, `birth_date`, `birth_place`, `passport_image_url`).
-
-10. **`transport_booking_details`**: تفاصيل النقل البري (`transport_company`, `departure_station`, `arrival_station`, `travel_date`, `travel_time`, `passenger_name`, `passenger_phone`, `id_number`, `birth_date`, `birth_place`, `id_image_url`) — *بدون حقل `seat_number`*.
-
-11. **`visa_booking_details`**: تفاصيل التأشيرات (`visa_type`, `application_date`, `applicant_name`, `applicant_phone`, `passport_number`, `birth_date`, `birth_place`, `passport_image_url`) — *بدون حقول `country`, `duration`, `expected_issue_date`*.
-
-12. **`passport_booking_details`**: تفاصيل الجوازات (`passport_type`: `new|renewal|lost|damaged`, `priority`: `normal|urgent`, `application_date`, `expected_delivery_date`, `applicant_name`, `applicant_phone`, `id_number`, `birth_date`, `birth_place`, `id_image_url`).
-
-13. **`parcel_booking_details`**: تفاصيل شحن الطرود (`sender_name`, `sender_phone`, `receiver_name`, `receiver_phone`, `delivery_destination`, `parcel_type` نص حر, `weight`, `content_description`, `shipping_date`) — *بدون حقل `quantity`*.
-
-### 4.3 جداول المنظومة المحاسبية (Double-Entry ERP) والورديات
-
-14. **`accounts`**: دليل الحسابات الشجري (`code` فريد، `name`, `account_type`: `ASSET|LIABILITY|EQUITY|REVENUE|EXPENSE`, `currency`: `YER|SAR|USD`, `entity_type`: `CUSTOMER|SUPPLIER|NONE`, `entity_id`).
-
-    * الحسابات الأساسية: الصناديق (`1101-{CURR}`)، مبيعات الحجوزات (`4101-{CURR}`)، رسوم الإلغاء (`4201-{CURR}`)، تكلفة المبيعات (`5101-{CURR}`)، المصروفات التشغيلية (`5201-{CURR}`)، الأرباح المبقاة (`3101-YER`)، فروق الصرف والتقريب (`4901-{CURR}` و`5901-{CURR}`).
-
+15. **`accounts`**: دليل الحسابات الشجري (`code` فريد، `name`, `account_type`: `ASSET|LIABILITY|EQUITY|REVENUE|EXPENSE`, `currency`: `YER|SAR|USD`, `entity_type`: `CUSTOMER|SUPPLIER|NONE`, `entity_id`).
+    * الحسابات الأساسية: الصندوق النقدي (`1101-{CURR}`)، **البنوك والحوالات (`1102-{CURR}`)**، مبيعات الحجوزات (`4101-{CURR}`)، رسوم الإلغاء (`4201-{CURR}`)، تكلفة المبيعات (`5101-{CURR}`)، المصروفات التشغيلية (`5201-{CURR}`)، الأرباح المبقاة (`3101-YER`)، فروق الصرف والتقريب (`4901-{CURR}` و`5901-{CURR}`).
     * الحسابات الفرعية التلقائية: لكل عميل `1201-CUST-{ID}-{CURR}` ولكل مورد `2101-SUPP-{ID}-{CURR}` بالعملات الثلاث.
-
-15. **`journal_entries`**: رأس قيد اليومية العام (`entry_number`, `date`, `reference_type`: `BOOKING|BOOKING_BACKFILL|RECEIPT|PAYMENT|EXPENSE|CANCEL|REROUTE|VOID|OPENING`, `reference_id`, `currency`, `exchange_rate`, `description`, `is_posted`).
-
-16. **`journal_entry_lines`**: أسطر قيد اليومية (`journal_entry_id`, `account_id`, `debit`, `credit`, `debit_base`, `credit_base`) محمية بقيد `CheckConstraint: (debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0)`.
-
-17. **`cash_shifts`**: الورديات النقدية (`shift_number`, `user_id`, `opened_at`, `closed_at`, `starting_balance`, `ending_balance_system`, `ending_balance_actual`, `difference`, `status`: `open|closed`, `closing_notes`).
-
-18. **`financial_transactions`**: السندات والحركات المالية (`transaction_id`, `type`: `payment_in|payment_out|expense`, `entity_type`, `entity_id`, `amount`, `currency`, `payment_method`: `cash|bank_transfer|check`, `reference_number`, `expense_type`, `notes`, `transaction_date`, `booking_id`, `shift_id`, `is_void`, `voided_at`, `voided_by_id`, `void_reason`, `reversal_je_number`).
-
-19. **`voucher_allocations`**: تخصيص السندات على التذاكر (`voucher_id`, `booking_id`, `allocated_amount`, `target_currency`, `exchange_rate`, `allocated_in_booking_currency`).
-
-20. **`alembic_version`**: تتبع إصدار ترحيل قاعدة البيانات.
+16. **`journal_entries`**: رأس قيد اليومية العام (`entry_number`, `date`, `reference_type`: `BOOKING|BOOKING_BACKFILL|RECEIPT|PAYMENT|EXPENSE|CANCEL|REROUTE|VOID|OPENING`, `reference_id`, `currency`, `exchange_rate`, `description`, `is_posted`).
+17. **`journal_entry_lines`**: أسطر قيد اليومية (`journal_entry_id`, `account_id`, `debit`, `credit`, `debit_base`, `credit_base`) محمية بقيد `CheckConstraint: (debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0)`.
+18. **`cash_shifts`**: الورديات النقدية متعددة العملات (`shift_number`, `user_id`, `opened_at`, `closed_at`, `starting_balance`, **`starting_balance_sar`**, **`starting_balance_usd`**, `ending_balance_system`, **`ending_balance_system_sar`**, **`ending_balance_system_usd`**, `ending_balance_actual`, **`ending_balance_actual_sar`**, **`ending_balance_actual_usd`**, `difference`, **`difference_sar`**, **`difference_usd`**, `status`: `open|closed`, `closing_notes`).
+19. **`financial_transactions`**: السندات والحركات المالية (`transaction_id`, `type`: `payment_in|payment_out|expense`, `entity_type`, `entity_id`, `amount`, `currency`, `payment_method`: `cash|bank_transfer|check`, `reference_number`, `expense_type`, `notes`, `transaction_date`, `booking_id`, `shift_id`, `is_void`, `voided_at`, `voided_by_id`, `void_reason`, `reversal_je_number`).
+20. **`voucher_allocations`**: تخصيص السندات على التذاكر (`voucher_id`, `booking_id`, `allocated_amount`, `target_currency`, `exchange_rate`, `allocated_in_booking_currency`).
+21. **`alembic_version`**: تتبع إصدار ترحيل قاعدة البيانات (`a3b4c5d6e7f8`).
 
 ## 5. المسارات البرمجية المعتمدة (Canonical REST API Endpoints)
 
-### 5.1 المصادقة (`/api/auth`)
+*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **67 مساراً** عبر 9 موجهات + نقطة الفحص الصحي `GET /api/health`)*
 
-* `POST /api/auth/login` — تسجيل الدخول وإصدار الكوكيز و`csrf_token`.
+### 5.1 الصحة والمصادقة (`/api/health` و`/api/auth`)
 
+* `GET /api/health` — فحص جاهزية التطبيق (`status`, `app`, `version`).
+* `POST /api/auth/login` — تسجيل الدخول وإصدار الكوكيز و`csrf_token` (مقيّد بـ **`10/minute`**).
 * `POST /api/auth/refresh` — تجديد `access_token` عبر `refresh_token`.
-
 * `POST /api/auth/logout` — تسجيل الخروج وإتلاف الجلسة.
-
 * `GET /api/auth/me` — بيانات المستخدم الحالي.
-
 * `POST /api/auth/forgot-password` و`POST /api/auth/reset-password` — استعادة كلمة المرور.
 
-### 5.2 الحجوزات والبحث الموحد (`/api/bookings`)
+### 5.2 الحجوزات والدفعات والبحث الموحد (`/api/bookings`)
 
-* `POST /api/bookings/` — إنشاء حجز جديد (مع إنشاء العميل/المورد وحساباتهما وتوليد قيد اليومية وسند القبض المبدئي).
-
-* `GET /api/bookings/` — قائمة الحجوزات مع فلاتر `booking_type`, `status_filter`, `search`.
-
+* `POST /api/bookings/` — إنشاء حجز فردي جديد (مع إنشاء العميل/المورد وحساباتهما وتوليد قيد اليومية وسند القبض المبدئي حسب القناة).
+* `POST /api/bookings/transport-batch` — إنشاء دفعة مقاعد نقل بري متعددة ذرياً مع الرضع المرافقين وسند قبض موحد.
+* `POST /api/bookings/batch` — المسار الذري العام لإنشاء دفعات الحجز المتعددة (طيران بفئات تسعير، نقل بري، تأشيرات، جوازات) مع فصل العملاء المستقلين وسند قبض موحد.
 * `GET /api/bookings/unpaid` — جلب الحجوزات غير المسددة بالكامل لعميل محدد (`customer_id`).
-
-* `GET /api/bookings/search` — محرك البحث الموحد عن التذاكر (10 أعمدة: بالاسم `q_name`، الرقم/الهاتف/الهوية `q_number`، رقم التذكرة `q_ticket`، النوع، والحالة).
-
+* `GET /api/bookings/search` — محرك البحث الموحد عن التذاكر (`q_name`, `q_number`, `q_ticket`, النوع، والحالة).
+* `GET /api/bookings/` — قائمة الحجوزات مع فلاتر `booking_type`, `status_filter`, `search`.
 * `GET /api/bookings/{id}` — تفاصيل حجز محدد.
-
 * `GET /api/bookings/{id}/journal` — جلب قيود اليومية العامة (`JournalEntry`) المرتبطة بالحجز ورصيد العميل.
-
-* `POST /api/bookings/{id}/cancel` — إلغاء الحجز وتوليد قيد عكسي محاسبي وإثبات رسوم الإلغاء والمسترد.
-
+* `POST /api/bookings/{id}/cancel` — إلغاء الحجز وتوليد قيد عكسي محاسبي وإثبات غرامة الإلغاء (`4201`) والمسترد حسب القناة، وإرجاع `credit_applied`.
 * `POST /api/bookings/{id}/postpone` — تأجيل موعد الرحلة وتوثيق السبب في سجل التدقيق.
-
 * `POST /api/bookings/{id}/reroute` — تعديل مسار الرحلة وتوليد قيد تسوية لفارق السعر (`REROUTE`).
-
 * `GET /api/bookings/{id}/print` — طباعة سند الحجز (`mode=thermal|a4`, `format=html|pdf`).
 
 ### 5.3 المالية والورديات والأستاذ العام (`/api/finance`)
 
-* `POST /api/finance/shifts/open` — فتح وردية نقدية جديدة (`SH-XXXX`).
-
-* `GET /api/finance/shifts/active` — حالة الوردية النشطة للمستخدم الحالي وحركة النقدية.
-
-* `POST /api/finance/shifts/close` — إغلاق الوردية وحساب الفارق بين الرصيد الدفتري والفعلي.
-
+* `POST /api/finance/shifts/open` — فتح وردية نقدية متعددة العملات (`SH-XXXX`).
+* `GET /api/finance/shifts/active` — حالة الوردية النشطة وأرصدتها التفصيلية `balances_by_currency` لعملات `YER`, `SAR`, `USD`.
+* `POST /api/finance/shifts/close` — إغلاق الوردية وحساب الفوارق الدفترية والفعلية لكل عملة على حدة.
 * `GET /api/finance/shifts/history` — سجل الورديات السابقة.
-
 * `POST /api/finance/receipt-voucher` — سند قبض بسيط.
-
-* `POST /api/finance/receipt-voucher/v2` — سند قبض متقدم يدعم تعدد التخصيصات (`allocations`) والمصارفة بين العملات وفروق الصرف.
-
-* `POST /api/finance/payment-voucher` — سند صرف محمي بقفل تشاؤمي (`get_cash_balance_with_lock`) لمنع العجز النقدي.
-
+* `POST /api/finance/receipt-voucher/v2` — سند قبض متعدد التخصيصات (`allocations`) باشتقاق سعر الصرف الحي من الخادم ومنع السداد الزائد وقبول الفائض الدائن.
+* `POST /api/finance/payment-voucher` — سند صرف محمي بقفل تشاؤمي وفصل القناة (`1101`/`1102`).
 * `POST /api/finance/expense` — تسجيل مصروف تشغيلي (`EX-XXXX`).
-
-* `POST /api/finance/vouchers/{voucher_id}/void` — إلغاء سند مالي وتوليد قيد عكسي مطابق (`Mirror Reversal JE`) وعكس التخصيصات.
-
+* `POST /api/finance/vouchers/{voucher_id}/void` — إلغاء سند مالي (بعد فحص قفل الفترة) وتوليد قيد عكسي مطابق وعكس التخصيصات.
 * `GET /api/finance/search` — البحث في السندات المالية بالرقم المرجعي (`RC-` أو `PY-`).
-
-* `GET /api/finance/voucher/{voucher_id}/print` — طباعة السند المالي (`thermal|a4`).
-
+* `GET /api/finance/voucher/{voucher_id}/print` — طباعة السند المالي مع جدول التخصيصات وأرقام التذاكر الحقيقية (`thermal|a4`).
 * `GET /api/finance/transactions` — قائمة الحركات المالية.
+* `GET /api/finance/ledger/customer/{customer_id}` و`GET /api/finance/ledger/supplier/{supplier_id}` — كشف الحساب التوافقي (`v2`).
+* `GET /api/finance/ledger/v3/{entity_type}/{entity_id}` — محرك كشف الحساب المتعدد العملات المعتمد على قيود اليومية (`Ledger v3`).
+* `GET /api/finance/ledger/v3/{entity_type}/{entity_id}/export` — تصدير كشف الحساب إلى `excel` أو `pdf`.
 
-* `GET /api/finance/ledger/customer/{id}` و`GET /api/finance/ledger/supplier/{id}` — كشف الحساب التوافقي (`v2`).
+### 5.4 العملاء والموردون ولوحة التحكم والتقارير والإعدادات والـ OCR
 
-* `GET /api/finance/ledger/v3/{entity_type}/{entity_id}` — محرك كشف الحساب المتعدد العملات المعتمد على قيود اليومية (`Ledger v3`) مع الأرصدة الافتتاحية والختامية.
+* **`/api/customers`** (5 مسارات): `GET /search`, `GET /`, `POST /`, `GET /{id}`, `PUT /{id}`.
+* **`/api/suppliers`** (4 مسارات): `GET /`, `POST /`, `GET /{id}`, `PUT /{id}`.
+* **`/api/dashboard`** (2 مساران): `GET /summary`, `GET /alerts` (تنبيهات المغادرة خلال 48 ساعة مع روابط `https://wa.me/...` مرتبةً أولاً ثم الجوازات ثم المديونيات).
+* **`/api/reports`** (3 مسارات): `POST /generate`, `POST /export/excel`, `POST /export/pdf` — تدعم **9 تقارير**: `bookings_detailed`, `revenue`, `expenses`, `profit_loss`, `debts`, `employee_performance`, `cash_flow`, `daily_reconciliation`, `passport_tracking`.
+* **`/api/settings`** (17 مساراً): `GET /public`, `GET /office`, `PUT /office`, `POST /logo`, `GET /exchange-rates`, `POST /exchange-rates`, `GET /users`, `POST /users`, `PUT /users/{id}`, `PATCH /users/{user_id}/status`, `POST /users/{user_id}/reset-password`, `GET /audit-logs` (يدعم فلاتر `action`, `table_name`, `date_from`, `date_to`, `search`), `POST /backup`, `GET /backups`, `GET /backups/{filename}/download`, `GET /period-lock`, `PUT /period-lock`.
+* **`/api/ocr`** (2 مساران): `POST /extract-passport`, `POST /extract-id`.
 
-* `GET /api/finance/ledger/v3/{entity_type}/{entity_id}/export` — تصدير كشف الحساب إلى `excel` أو `pdf` (مع `HTML Print View` توافقي).
+## 6. سجل المراحل الهندسية والعمليات الجراحية المنجزة (`Step 0` إلى `Stage 6-C`)
 
-### 5.4 العملاء والموردون والتقارير والإعدادات
+للتفاصيل الحرفية الكاملة لكل مرحلة وملفاتها المتأثرة وأرقام إيداعاتها يُرجى مراجعة [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) وتقرير القبول الحي [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md):
 
-* `/api/customers`: `GET /search`, `GET /`, `POST /`, `GET /{id}`, `PUT /{id}`.
-
-* `/api/suppliers`: `GET /`, `POST /`, `GET /{id}`, `PUT /{id}`.
-
-* `/api/dashboard`: `GET /summary`, `GET /alerts`.
-
-* `/api/reports`: `POST /generate`, `POST /export/excel`, `POST /export/pdf`.
-
-* `/api/settings`: `GET /public`, `GET /office`, `PUT /office`, `POST /logo`, `GET /exchange-rates`, `POST /exchange-rates`, `GET /users`, `POST /users`, `PUT /users/{id}`, `PATCH /users/{user_id}/status`, `POST /users/{user_id}/reset-password`, `GET /audit-logs`.
-
-* `/api/ocr`: `POST /extract-passport`, `POST /extract-id`.
-
-## 6. سجل المراحل الهندسية والعمليات الجراحية المنجزة (Completed Engineering Stages 1 to 4-D)
-
-تم تنفيذ وإنجاز كافة المراحل الجراحية واجتياز بوابات التحقق الآلي بنجاح 100%:
-
-1. **المرحلة الجراحية 1 (`4bce974` — توحيد العقود البرمجية وإصلاح أعطال التشغيل الـ 10) [مكتملة 100%]:** مطابقة أسماء الحقول والـ Enums بين الواجهة والخادم، إضافة `generate_financial_voucher_html`، إصلاح مسار التذاكر غير المسددة في سند القبض، إظهار اسم المستخدم في سجل التدقيق، وتثبيت `ToastContainer` في `App.tsx`.
-
-2. **المرحلة الجراحية 2 (`b3cccdc` — إحكام المحرك المحاسبي والورديات والتقارير) [مكتملة 100%]:** تحديث `supplier.balance` عند الحجز والإلغاء، معالجة تعدد العملات في أرصدة الأطراف، استبعاد السندات والحجوزات الملغاة من الإحصائيات والتقارير، وإحكام الورديات النقدية.
-
-3. **المرحلة الجراحية 3 (`714e3ce` — إحكام الصلاحيات RBAC، قيد الـ 24 ساعة، الـ OCR، ونوافذ التعديل) [مكتملة 100%]:** تطبيق قيد الـ 24 ساعة الصارم على تعديل وإلغاء وتغيير مسار حجوزات الموظف، تأمين مسار إعدادات المكتب `/settings/office` بالمصادقة، ترقية محلل القراءة الضوئية الذكي (`Smart OCR MRZ Parser`)، وإضافة نوافذ تعديل بيانات العملاء والموردين بالواجهة.
-
-4. **الدفعة الجراحية 4-أ (`833e4c1` — فهرس الهاتف والمطابقة الذكية، قوالب التذاكر، وحالة الحجز/السداد) [مكتملة 100%]:** تحويل فهرس هاتف العميل إلى غير فريد مع تطبيع الأرقام اليمنية، تطبيق المطابقة الذكية للأسماء ومنع انتحال الوثائق (`409 Conflict`) والأرقام الوهمية (`12345678`)، توحيد الصف المالي في التذاكر الخمس، فصل شارة حالة الحجز عن شارة السداد، تحسين رسائل أخطاء `Tesseract OCR`، وتسجيل أخطاء `4xx/422` (`verify_stage_4a.py`).
-
-5. **الدفعة الجراحية 4-ب (`0ce39ad` — فصل العملات في التقارير، توقيت صنعاء `UTC+3`، ولوحة التحكم الحية) [مكتملة 100%]:** توحيد المنطقة الزمنية للمكتب على توقيت صنعاء (`OFFICE_TZ = UTC+3`) عبر `office_date_range_utc` و`format_office_dt`، فصل مجاميع العملات (`totals_by_currency`) في كافة التقارير الـ 7 وتصديري `PDF/Excel`، تحويل تقرير المديونيات إلى قراءة فقط (`Read-Only`)، وربط رسوم لوحة التحكم بالبيانات الحية (`verify_stage_4b.py`).
-
-6. **الدفعة الجراحية 4-ج (`3e53d94` — قيود الاستحقاق والدفعة المقدمة، الرصيد الدائن للعميل، وتفصيل كشف الحساب) [مكتملة 100%]:** تسجيل كامل `selling_price` في قيد الحجز (`BOOKING`) وإنشاء قيد مستقل للدفعة المقدمة (`RECEIPT`) مع تسوية الحجوزات التاريخية عبر `BOOKING_BACKFILL`، وحساب واستهلاك الرصيد الدائن المتاح للعميل تلقائياً (`credit_applied`) مع استعادته الكاملة عند الإلغاء، وتقريب تحويل العملات إلى خانتين (`0.01`) مع تفصيل البيان وحالة الرصيد (`عليه / له - رصيد دائن / متزن`) في كشف الحساب (`verify_stage_4c.py`).
-
-7. **الدفعة الجراحية 4-د (`a979d34` & `a2d3fe6` — التحصين الأمني، أسعار الصرف الحية، وتغليف `ErrorBoundary`) [مكتملة 100%]:** إغلاق المنافذ الداخلية (`5432` و`6379`) في `docker-compose.yml` ونقل الأسرار إلى `.env`، تطبيق `hmac.compare_digest` في `csrf.py`، فحص التوقيع الثنائي (`Magic Bytes`) والحجم (`2MB`) للشعارات وحظر `SVG` مع عزل مجلد الاختبار `STATIC_UPLOADS_DIR` والحفاظ على شعار المكتب الأصلي (`324,985 بايت`)، ربط أسعار الصرف الحية في `ReceiptVoucherModal.tsx`، رفع سقف قوائم العملاء والموردين إلى `1000`/`2000`، وإضافة `ErrorBoundary` بالواجهة (`verify_stage_4d.py`).
+1. **`Step 0` (`740150c`, `8bdf477`)**: الحوكمة الصارمة، توحيد المرجعية، وتنظيف الجذر.
+2. **`Stage 1` (`4bce974`)**: إصلاح أعطال التوافق الـ 10، مسار القاعدة، سبب الإلغاء، طباعة السند، `PassportType`/`PaymentMethod`.
+3. **`Stage 2` (`b3cccdc`)**: إحكام المحرك المحاسبي بالقيد المزدوج، أرصدة الموردين، تعدد العملات، واستبعاد السجلات الملغاة.
+4. **`Stage 3` (`714e3ce`)**: تشديد RBAC، قيد الـ 24 ساعة للموظف، Smart OCR MRZ Parser، ونوافذ تعديل العملاء والموردين.
+5. **`Stage 4 (4-A → 4-D)` (`833e4c1`, `0ce39ad`, `3e53d94`, `a979d34`, `a2d3fe6`)**: فهرس الهاتف والمطابقة الذكية، فصل العملات في التقارير، توقيت المكتب `UTC+3`، قيود الاستحقاق الكاملة والرصيد الدائن `credit_applied`، التحصين الأمني، و`ErrorBoundary`.
+6. **`Stage 5-A1 → 5-A5` (`81d3d05` → `ebf90a4`)**: ترحيلات Alembic الرسمية، النسخ الاحتياطي المزدوج، فصل الصندوق `1101` عن البنوك `1102`، الورديات متعددة العملات، قفل الفترة المحاسبية وتقرير `daily_reconciliation`، وتخصيص الدفعات المتعددة من الواجهة.
+7. **`Stage 5-B / 5-B2 / 5-B3 / 5-B4` (`8a72e25` → `8819154`)**: ترقية النقل البري والرضع والحجز الجماعي، تعميم الاسم الثلاثي واللقب، فئات ركاب الطيران، اشتقاق سعر الصرف على الخادم وحارس السداد الزائد، الطباعة الحرارية الموحدة `80mm × 60mm` في صفحة واحدة مع الشعار، وطباعة الدفعة ومبيعات اليوم التراكمية.
+8. **`Stage 5-C` (`f7de7de`)**: مكتب إصدار الجوازات (`issuing_office`) وتقرير متابعة 24–48 ساعة (`passport_tracking`)، تنبيهات السفر خلال 48 ساعة وروابط واتساب، فلاتر سجل التدقيق، وتشديد تقييد الدخول إلى `10/minute` مع معالج `429` العربي.
+9. **الاختبار الحي الشامل والإصلاحات السريعة الأربعة (`7897b0e`, `1695950`, `c7a1e4e`, `466134b`, `9b49c33`)**: اختبار المتصفح الكامل عبر 6 مراحل وإصلاح شعار `Navbar`/بروكسي `/static`/واجهة النسخ الاحتياطي، مزامنة خصم الرصيد الدائن وتكلفة الطيران، عملة وغرامة نافذة الإلغاء، وأولوية فرز التنبيهات.
+10. **`Stage 6-A` (`406870d`)**: إزالة الملفات والمكتبات المهملة (`passlib`), دعم `Redis` المرن في `rate_limit.py`, واختبار ASGI حقيقي لإطلاق `429`.
+11. **`Stage 6-B` (`1825bf1`)**: إصلاح جمع العملات في بطاقات الملخص المالي بصفحة `/finance` عبر التفصيل لكل عملة والمعادل الحي بالريال اليمني.
+12. **`Stage 6-C` (`bcb126c`, `e10c652`)**: إصلاح صياغة الترحيل `0dbfa8a9c1fc` لدعم PostgreSQL، وإضافة اختبار التحقق الشامل على PostgreSQL 16 (`test_stage6_c_postgres.py`) وربطه بوظيفة `postgres-verification` في CI.
 
 ## 7. حالة الإصدار المعتمد للنظام (System Release Status)
-* **رقم الإصدار:** `v3.2 Verified & Hardened (Stage 4-D Complete)`
-* **المسارات النشطة:** 53 مساراً محمياً تجتاز بوابات التحقق الأربع (`verify_stage_4a.py` إلى `verify_stage_4d.py`) بنسبة 100%.
-* **المحرك المحاسبي:** قيد مزدوج متوازن بالعملات الثلاث (`YER`, `SAR`, `USD`) بتوقيت صنعاء (`UTC+3`) مع استهلاك واستعادة الأرصدة الدائنة وتقريب فروق الصرف.
-* **الواجهة:** مبنية ومختبرة بنجاح عبر `React 18` و`TypeScript` و`Tailwind CSS v4` ومحمية بـ `ErrorBoundary`.
+
+* **رقم الإصدار:** `v4.0 Production-Ready (Post Stage 6-C & Live E2E Verified)`
+* **المسارات النشطة:** **67 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
+* **جاهزية قواعد البيانات:**
+  * **SQLite (`backend/arp.db`):** اجتياز 25/25 اختباراً نشطاً في `pytest -v` (مع تخطي اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`).
+  * **PostgreSQL 16 (`asyncpg`):** اجتياز كامل وظيفة `postgres-verification` على `postgres:16-alpine` في GitHub Actions (التشغيل `46069588674` للإيداع `e10c652`) متضمناً `Base.metadata.create_all` ودورة `alembic stamp/downgrade/upgrade` و`lifespan` ودورة الوردية والحجز والسند والإلغاء ولوحة التحكم والتقارير التسعة كاملة.
+* **الواجهة الأمامية:** مبنية ومختبرة بنجاح عبر `React 18` و`TypeScript` (`tsc -b && vite build`) ومختبرة حياً عبر متصفح Chrome الحقيقي بدون أخطاء في Console أو استجابات `500/404` غير متوقعة.
+* **الإجراء اليدوي الوحيد المتبقي قبل الإطلاق الفعلي:** تجربة طباعة التذكرة الحرارية (`80mm × 60mm`) ورقياً على الطابعة الحرارية الفعلية في مكتب العمل.
