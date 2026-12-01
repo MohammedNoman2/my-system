@@ -8,7 +8,7 @@ from app.api.deps import get_current_user, require_admin
 from app.core.database import get_db
 from app.core.security import get_password_hash
 from app.models.audit_log import AuditLog
-from app.models.exchange_rate import ExchangeRate
+from app.models.exchange_rate import ExchangeRate, ExchangeRateHistory
 from app.models.settings import Settings
 from app.models.user import User
 from app.schemas.settings import (
@@ -205,6 +205,7 @@ async def upsert_exchange_rate(
     )
     res = await db.execute(stmt)
     rate = res.scalar_one_or_none()
+    old_rate_val = rate.rate if rate else None
 
     if rate:
         rate.rate = data.rate
@@ -218,6 +219,16 @@ async def upsert_exchange_rate(
         )
         db.add(rate)
 
+    db.add(
+        ExchangeRateHistory(
+            from_currency=data.from_currency,
+            to_currency=data.to_currency,
+            old_rate=old_rate_val,
+            new_rate=data.rate,
+            changed_by=current_user.id,
+        )
+    )
+
     await log_audit_event(
         db,
         "UPDATE" if rate.id else "INSERT",
@@ -230,6 +241,33 @@ async def upsert_exchange_rate(
     await db.commit()
     await db.refresh(rate)
     return rate
+
+
+@router.get("/exchange-rates/history")
+async def list_exchange_rate_history(
+    current_user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(ExchangeRateHistory, User.username, User.full_name)
+        .outerjoin(User, ExchangeRateHistory.changed_by == User.id)
+        .order_by(ExchangeRateHistory.changed_at.desc(), ExchangeRateHistory.id.desc())
+        .limit(200)
+    )
+    rows = (await db.execute(stmt)).all()
+    return [
+        {
+            "id": item.id,
+            "from_currency": item.from_currency,
+            "to_currency": item.to_currency,
+            "old_rate": float(item.old_rate) if item.old_rate is not None else None,
+            "new_rate": float(item.new_rate),
+            "changed_by": item.changed_by,
+            "changed_by_name": full_name or username,
+            "changed_at": item.changed_at.isoformat() if item.changed_at else None,
+        }
+        for item, username, full_name in rows
+    ]
 
 
 # Users Management (Admin Only)

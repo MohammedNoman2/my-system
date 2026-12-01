@@ -4,7 +4,7 @@ from app.models.user import User, UserRole
 from app.models.customer import Customer
 from app.models.supplier import Supplier
 from app.models.settings import Settings
-from app.models.exchange_rate import ExchangeRate
+from app.models.exchange_rate import ExchangeRate, ExchangeRateHistory
 from app.models.reference_counter import ReferenceCounter
 from app.models.booking import Booking, BookingType, BookingStatus
 from app.models.booking_details import (
@@ -40,6 +40,7 @@ __all__ = [
     "Supplier",
     "Settings",
     "ExchangeRate",
+    "ExchangeRateHistory",
     "ReferenceCounter",
     "Booking",
     "BookingType",

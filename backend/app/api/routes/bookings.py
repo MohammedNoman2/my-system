@@ -42,6 +42,7 @@ from app.services.accounting_service import (
     create_entity_accounts,
     create_journal_entry,
     get_account_by_code,
+    get_cash_balance_with_lock,
     get_customer_available_credit,
     get_entity_account,
     get_entity_balance,
@@ -1339,6 +1340,16 @@ async def cancel_booking(
             detail=f"المبلغ المسترد نقداً ({data.refund_amount}) لا يمكن أن يتجاوز المبلغ المدفوع نقداً ({cash_paid_amt})",
         )
 
+    curr_str = booking.currency or "YER"
+    cash_acc = await get_payment_channel_account(db, data.payment_method, curr_str)
+    if data.refund_amount > 0 and cash_acc.code.startswith("1101-"):
+        current_cash_balance = await get_cash_balance_with_lock(db, curr_str)
+        if data.refund_amount > current_cash_balance:
+            raise HTTPException(
+                status_code=400,
+                detail=f"رصيد الصندوق النقدي ({current_cash_balance} {curr_str}) لا يكفي لاسترداد ({data.refund_amount})",
+            )
+
     now = datetime.now(timezone.utc)
     old_data = {"status": booking.status.value, "paid": float(booking.paid_amount)}
     orig_remaining = Decimal(str(booking.remaining_amount)).quantize(Decimal("0.01"))
@@ -1353,10 +1364,7 @@ async def cancel_booking(
     customer = booking.customer
 
     # Double-Entry Reverse Accounting for Cancellation
-    curr_str = booking.currency or "YER"
     je_cancel_ref = await get_next_reference_number(db, "JE")
-
-    cash_acc = await get_payment_channel_account(db, data.payment_method, curr_str)
     cust_acc = await get_entity_account(db, "customer", customer.id, curr_str, customer.name if customer else "")
     sales_acc = await get_account_by_code(db, f"4101-{curr_str}")
     cancel_fee_acc = await get_account_by_code(db, f"4201-{curr_str}")

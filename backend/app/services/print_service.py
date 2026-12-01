@@ -1,6 +1,7 @@
 import logging
 import os
 from decimal import Decimal
+from html import escape as html_escape
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from app.models.booking import Booking, BookingStatus, BookingType
@@ -57,8 +58,21 @@ TITLES = {
 }
 
 
+class SafeHtml(str):
+    """سلسلة HTML موثوقة صادرة من الكود نفسه ولا تُمرر من مدخلات المستخدم."""
+    pass
+
+
+def _esc(value: Any) -> str:
+    if isinstance(value, SafeHtml):
+        return str(value)
+    return html_escape(str(value), quote=True)
+
+
 def build_cell_html(label: str, value: Any, bold_value: bool = True, is_thermal: bool = False) -> str:
-    val_str = str(value) if value is not None and str(value).strip() != "" else "--"
+    raw_val = "--" if value is None or str(value).strip() == "" else value
+    safe_label = _esc(label)
+    safe_val = _esc(raw_val)
     weight_class = "font-bold" if bold_value else "font-normal"
     cell_pad = "2px 3px" if is_thermal else "6px 8px"
     cell_fs = "6.5px" if is_thermal else "13px"
@@ -66,8 +80,8 @@ def build_cell_html(label: str, value: Any, bold_value: bool = True, is_thermal:
     label_ml = "2px" if is_thermal else "6px"
     return f"""
     <td style="border: {'0.7px' if is_thermal else '1px'} solid #1f2937; padding: {cell_pad}; vertical-align: middle; text-align: right; font-size: {cell_fs}; line-height: {'1.15' if is_thermal else '1.35'};">
-        <span style="color: #4b5563; font-size: {label_fs}; display: inline-block; margin-left: {label_ml};">{label}:</span>
-        <span class="{weight_class}" style="color: #111827; font-weight: {'bold' if bold_value else 'normal'};">{val_str}</span>
+        <span style="color: #4b5563; font-size: {label_fs}; display: inline-block; margin-left: {label_ml};">{safe_label}:</span>
+        <span class="{weight_class}" style="color: #111827; font-weight: {'bold' if bold_value else 'normal'};">{safe_val}</span>
     </td>
     """
 
@@ -268,7 +282,8 @@ def get_booking_rows(booking: Booking) -> List[List[Dict[str, Any]]]:
 
 def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str = "thermal") -> str:
     title = TITLES.get(booking.type, "سند حجز")
-    policy = POLICIES.get(booking.type, "")
+    policy_raw = POLICIES.get(booking.type, "")
+    policy = SafeHtml(policy_raw) if policy_raw else ""
     is_thermal = (mode == "thermal")
     rows = get_booking_rows(booking)
     table_html = build_field_table_html(rows, is_thermal=is_thermal)
@@ -278,9 +293,9 @@ def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str
     )
     logo_max_h = "32px" if is_thermal else "68px"
     if logo_src:
-        logo_content = f'<img src="{logo_src}" style="max-width: 100%; max-height: {logo_max_h}; object-fit: contain; display: block;" />'
+        logo_content = f'<img src="{_esc(logo_src)}" style="max-width: 100%; max-height: {logo_max_h}; object-fit: contain; display: block;" />'
     else:
-        logo_content = f'<div style="font-size: {"8px" if is_thermal else "14px"}; font-weight: bold; color: #111827; text-align: center;">{office_settings.office_name}</div>'
+        logo_content = f'<div style="font-size: {"8px" if is_thermal else "14px"}; font-weight: bold; color: #111827; text-align: center;">{_esc(office_settings.office_name)}</div>'
 
     container_width = "77mm" if is_thermal else "277mm"
     container_padding = "1mm" if is_thermal else "14px"
@@ -289,7 +304,7 @@ def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str
 <html dir="rtl" lang="ar">
 <head>
     <meta charset="UTF-8">
-    <title>{title} - {booking.ticket_number}</title>
+    <title>{_esc(title)} - {_esc(booking.ticket_number)}</title>
     <style>
         {_font_face_css()}
         @page {{
@@ -413,25 +428,25 @@ def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str
                 {logo_content}
             </div>
             <div class="center-info">
-                <h1 class="center-title">{title}</h1>
-                <div class="center-ref">رقم: {booking.ticket_number}</div>
+                <h1 class="center-title">{_esc(title)}</h1>
+                <div class="center-ref">رقم: {_esc(booking.ticket_number)}</div>
             </div>
             <div class="office-identity">
-                <div class="office-name">{office_settings.office_name}</div>
-                <div class="office-tagline">{office_settings.tagline}</div>
-                <div class="office-address">{office_settings.address}</div>
-                <div class="office-phones">{office_settings.phone_numbers}</div>
+                <div class="office-name">{_esc(office_settings.office_name)}</div>
+                <div class="office-tagline">{_esc(office_settings.tagline)}</div>
+                <div class="office-address">{_esc(office_settings.address)}</div>
+                <div class="office-phones">{_esc(office_settings.phone_numbers)}</div>
             </div>
         </div>
 
         {table_html}
 
         <div class="policy-box">
-            {policy}
+            {_esc(policy)}
         </div>
 
         <div class="footer">
-            {office_settings.footer_text}
+            {_esc(office_settings.footer_text)}
         </div>
     </div>
 </body>
@@ -507,10 +522,10 @@ def generate_financial_voucher_html(
         surplus_dec = (Decimal(str(voucher.amount or 0)) - total_alloc_dec).quantize(Decimal("0.01"))
         alloc_rows = "".join(
             f"<tr>"
-            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;font-weight:bold;'>{a.get('ticket_number') or ('#' + str(a.get('booking_id')))}</td>"
-            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;'>{float(a.get('allocated_amount') or 0):,.2f} {curr}</td>"
-            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;'>{a.get('exchange_rate')}</td>"
-            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;'>{float(a.get('allocated_in_booking_currency') or 0):,.2f} {a.get('target_currency')}</td>"
+            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;font-weight:bold;'>{_esc(a.get('ticket_number') or ('#' + str(a.get('booking_id'))))}</td>"
+            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;'>{float(a.get('allocated_amount') or 0):,.2f} {_esc(curr)}</td>"
+            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;'>{_esc(a.get('exchange_rate'))}</td>"
+            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;'>{float(a.get('allocated_in_booking_currency') or 0):,.2f} {_esc(a.get('target_currency'))}</td>"
             f"</tr>"
             for a in allocations
         )
@@ -518,7 +533,7 @@ def generate_financial_voucher_html(
         if is_receipt and surplus_dec > Decimal("0.00"):
             surplus_note = (
                 f"<div style='margin-top:4px;font-size:11px;font-weight:bold;color:#065f46;'>"
-                f"فائض غير مخصص (مرحل كرصيد دائن للعميل): {surplus_dec:,.2f} {curr}</div>"
+                f"فائض غير مخصص (مرحل كرصيد دائن للعميل): {surplus_dec:,.2f} {_esc(curr)}</div>"
             )
         alloc_html = f"""
         <div style="margin-top:8px;margin-bottom:8px;">
@@ -542,9 +557,9 @@ def generate_financial_voucher_html(
         office_settings.logo_image_url if office_settings.logo_image_url and os.path.exists(office_settings.logo_image_url) else None
     )
     if logo_src:
-        logo_content = f'<img src="{logo_src}" style="max-width: 100%; max-height: 75px; object-fit: contain;" />'
+        logo_content = f'<img src="{_esc(logo_src)}" style="max-width: 100%; max-height: 75px; object-fit: contain;" />'
     else:
-        logo_content = f'<div style="font-size: 14px; font-weight: bold; color: #111827; text-align: center;">{office_settings.office_name}</div>'
+        logo_content = f'<div style="font-size: 14px; font-weight: bold; color: #111827; text-align: center;">{_esc(office_settings.office_name)}</div>'
 
     is_thermal = (mode == "thermal")
     container_width = "615px" if is_thermal else "280mm"
@@ -554,7 +569,7 @@ def generate_financial_voucher_html(
 <html dir="rtl" lang="ar">
 <head>
     <meta charset="UTF-8">
-    <title>{title} - {voucher.transaction_id}</title>
+    <title>{_esc(title)} - {_esc(voucher.transaction_id)}</title>
     <style>
         {_font_face_css()}
         @page {{
@@ -615,24 +630,24 @@ def generate_financial_voucher_html(
         <div class="header">
             <div class="logo-box">{logo_content}</div>
             <div class="center-info">
-                <h1 class="center-title">{title}</h1>
-                <div class="center-ref">رقم: {voucher.transaction_id}</div>
+                <h1 class="center-title">{_esc(title)}</h1>
+                <div class="center-ref">رقم: {_esc(voucher.transaction_id)}</div>
             </div>
             <div class="office-identity">
-                <div class="office-name">{office_settings.office_name}</div>
-                <div class="office-tagline">{office_settings.tagline}</div>
-                <div class="office-address">{office_settings.address}</div>
-                <div class="office-phones">{office_settings.phone_numbers}</div>
+                <div class="office-name">{_esc(office_settings.office_name)}</div>
+                <div class="office-tagline">{_esc(office_settings.tagline)}</div>
+                <div class="office-address">{_esc(office_settings.address)}</div>
+                <div class="office-phones">{_esc(office_settings.phone_numbers)}</div>
             </div>
         </div>
         {table_html}
         {alloc_html}
         <div class="signatures">
             <div>توقيع المستلم: ........................</div>
-            <div>أمين الصندوق / المحاسب: {issued_by_name}</div>
+            <div>أمين الصندوق / المحاسب: {_esc(issued_by_name)}</div>
             <div>الختم الرسمي</div>
         </div>
-        <div class="footer">{office_settings.footer_text}</div>
+        <div class="footer">{_esc(office_settings.footer_text)}</div>
     </div>
 </body>
 </html>

@@ -397,7 +397,7 @@ async def create_receipt_voucher_v2(
     entity_name = ""
     customer = supplier = None
     if data.entity_type == EntityType.CUSTOMER:
-        customer = (await db.execute(select(Customer).where(Customer.id == data.entity_id))).scalar_one_or_none()
+        customer = (await db.execute(select(Customer).where(Customer.id == data.entity_id).with_for_update())).scalar_one_or_none()
         if not customer:
             raise HTTPException(status_code=404, detail="العميل غير موجود")
         entity_name = customer.name
@@ -438,10 +438,28 @@ async def create_receipt_voucher_v2(
     total_credit_base = Decimal("0.0000")
     alloc_desc_parts: List[str] = []
 
+    seen_booking_ids = set()
     for alloc_item in data.allocations:
-        booking = (await db.execute(select(Booking).where(Booking.id == alloc_item.booking_id))).scalar_one_or_none()
+        if alloc_item.booking_id in seen_booking_ids:
+            raise HTTPException(status_code=400, detail="لا يمكن تكرار الحجز نفسه في تخصيصات السند")
+        seen_booking_ids.add(alloc_item.booking_id)
+
+    bookings_by_id = {}
+    if data.allocations:
+        req_ids = sorted(seen_booking_ids)
+        b_res = await db.execute(
+            select(Booking).where(Booking.id.in_(req_ids)).order_by(Booking.id.asc()).with_for_update()
+        )
+        bookings_by_id = {b.id: b for b in b_res.scalars().all()}
+
+    for alloc_item in data.allocations:
+        booking = bookings_by_id.get(alloc_item.booking_id)
         if not booking:
             raise HTTPException(status_code=404, detail=f"الحجز #{alloc_item.booking_id} غير موجود")
+        if data.entity_type == EntityType.CUSTOMER and booking.customer_id != data.entity_id:
+            raise HTTPException(status_code=400, detail=f"الحجز #{booking.ticket_number} لا يخص العميل المحدد في السند")
+        if data.entity_type == EntityType.SUPPLIER and booking.supplier_id != data.entity_id:
+            raise HTTPException(status_code=400, detail=f"الحجز #{booking.ticket_number} لا يخص المورد المحدد في السند")
 
         booking_currency = (booking.currency or "YER").upper()
         voucher_currency = data.currency.upper()
@@ -843,6 +861,23 @@ async def void_voucher(
                 {"account_id": cash_acc.id, "debit": voucher.amount, "credit": Decimal("0.0000")},
                 {"account_id": entity_acc.id, "debit": Decimal("0.0000"), "credit": voucher.amount},
             ]
+
+    cash_out_by_currency: dict[str, Decimal] = {}
+    for line in reversal_lines:
+        acc = await db.get(Account, line["account_id"])
+        if acc and acc.code.startswith("1101-"):
+            curr_code = acc.code.split("-", 1)[1]
+            net_out = Decimal(str(line.get("credit", 0))) - Decimal(str(line.get("debit", 0)))
+            cash_out_by_currency[curr_code] = cash_out_by_currency.get(curr_code, Decimal("0.0000")) + net_out
+
+    for curr_code, net_out in cash_out_by_currency.items():
+        if net_out > Decimal("0.0000"):
+            current_cash_balance = await get_cash_balance_with_lock(db, curr_code)
+            if net_out > current_cash_balance:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"رصيد الصندوق النقدي لا يكفي لإلغاء السند {voucher.transaction_id}",
+                )
 
     await create_journal_entry(
         session=db, entry_number=rev_je_number, reference_type="VOID",

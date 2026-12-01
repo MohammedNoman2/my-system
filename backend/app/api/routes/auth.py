@@ -101,7 +101,7 @@ async def login(
         value=access_token,
         httponly=True,
         samesite="lax",
-        secure=False,
+        secure=settings.COOKIE_SECURE,
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         path="/",
     )
@@ -110,7 +110,7 @@ async def login(
         value=refresh_token,
         httponly=True,
         samesite="lax",
-        secure=False,
+        secure=settings.COOKIE_SECURE,
         max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
         path="/",
     )
@@ -120,7 +120,7 @@ async def login(
         value=csrf_token,
         httponly=False,
         samesite="lax",
-        secure=False,
+        secure=settings.COOKIE_SECURE,
         max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
         path="/",
     )
@@ -176,7 +176,7 @@ async def refresh_token(
         value=new_access_token,
         httponly=True,
         samesite="lax",
-        secure=False,
+        secure=settings.COOKIE_SECURE,
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         path="/",
     )
@@ -185,7 +185,7 @@ async def refresh_token(
         value=csrf_token,
         httponly=False,
         samesite="lax",
-        secure=False,
+        secure=settings.COOKIE_SECURE,
         path="/",
     )
 

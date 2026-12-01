@@ -1,9 +1,9 @@
 # DEV_LOG (الخريطة المعمارية ونقطة التوقف للمهندسين)
 
-## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 6-C والإيداع e10c652)
-- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي `v4.0` في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (9 ترحيلات حتى `a3b4c5d6e7f8 (head)`) لترقية القواعد القائمة.
+## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-A)
+- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (10 ترحيلات حتى `b4c5d6e7f8a9 (head)`) لترقية القواعد القائمة.
 - **حالة التحقق والإطلاق**:
-  - اجتياز **25/25 اختباراً نشطاً** على SQLite، واجتياز وظيفة `postgres-verification` (`postgres:16-alpine`) في GitHub Actions بنجاح كامل (التشغيل `46069588674` للإيداع `e10c652`)، واجتياز `tsc -b && vite build`.
+  - اجتياز **32/32 اختباراً نشطاً** على SQLite (`32 passed, 1 skipped`) متضمنة اختبارات المرحلة 7-A الثمانية، واجتياز `tsc --noEmit` في الواجهة الأمامية.
   - اجتياز الاختبار الحي الشامل عبر متصفح Chrome بنسبة 100% والموثق في [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) مع السجل التاريخي الكامل للمراحل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md).
 - **الوظائف المنجزة 100%**:
   - نظام المصادقة (`HttpOnly Cookies` + `CSRF` + تقييد الدخول `10/minute` بدعم `Redis`/`memory://`) وصلاحيات الأدوار (`RBAC`).
@@ -364,13 +364,31 @@
 - **إضافة وظيفة `postgres-verification` في التكامل المستمر** ([ci.yml](file:///c:/Users/Mohammed/Desktop/my-system/.github/workflows/ci.yml)):
   - ربط خدمة `postgres:16-alpine` في GitHub Actions واجتياز كافة الوظائف الثلاث (`postgres-verification`, `backend-tests`, `frontend-build`) بنجاح كامل في التشغيل رقم `46069588674` للإيداع `e10c652`.
 
-## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 6-C والتوثيق الشامل v4.0)
-- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A`, `Stage 4-B`, `Stage 4-C`, `Stage 4-D`, `Stage 5-A1`, `Stage 5-A2`, `Stage 5-A3`, `Stage 5-A4`, `Stage 5-A5`, `Stage 5-B`, `Stage 5-B2`, `Stage 5-B3`, `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`.
+## Stage 7-A Completed: Security & Financial Integrity (المرحلة 7-A — 2026-12-01)
+- **التحقق من ملكية الحجز وتكرار التخصيصات وأقفال التزامن في `create_receipt_voucher_v2`** ([finance.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/finance.py)):
+  - قفل صف العميل بـ `.with_for_update()` عند حل الكيان، ومنع تكرار `booking_id` داخل `data.allocations` (400).
+  - جلب الحجوزات المطلوبة دفعة واحدة بـ `.order_by(Booking.id.asc()).with_for_update()` لتفادي الـ deadlock، والتحقق من ملكية الحجز للعميل (`customer_id != entity_id`) أو للمورد (`supplier_id != entity_id`) مع رفض التخصيص غير المطابق بـ 400.
+- **فحص رصيد الصندوق الكلي (`1101-{CURR}`) عند الاسترداد وإلغاء السند**:
+  - في `cancel_booking` ([bookings.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/bookings.py)): عند `refund_amount > 0` لقناة نقدية (`1101-*`)، استدعاء `get_cash_balance_with_lock(db, curr_str)` ورفض الاسترداد بـ 400 إذا تجاوز رصيد الصندوق (دون الاعتماد على وجود وردية).
+  - في `void_voucher` ([finance.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/finance.py)): حساب صافي أثر القيد العكسي على حسابات النقد `1101-*` (`credit - debit`) لكل عملة ورفض الإلغاء بـ 400 إذا زاد النقص النقدي عن رصيد الصندوق.
+- **منع المستخدمين الافتراضيين في الإنتاج** ([main.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/main.py) و[config.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/core/config.py)):
+  - استخراج منطق البذور إلى `seed_initial_data(session)`؛ وفي وضع `ENVIRONMENT=production` يُمنع إنشاء `employee`/`accountant` أو `admin123`، ويُفحص جميع المستخدمين ضد كلمات المرور الافتراضية (`admin123`, `employee123`, `accountant123`) مع رفع `RuntimeError`، وإن لم يوجد مدير تُنشأ حسابات الإدارة الأولى عبر المتغيرين الجديدين `INITIAL_ADMIN_USERNAME` و`INITIAL_ADMIN_PASSWORD` (12 حرفاً على الأقل) وإلا يُرفع `RuntimeError`.
+- **تهريب HTML في قوالب الطباعة والتصدير** ([print_service.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/services/print_service.py) و[export_service.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/services/export_service.py)):
+  - تطبيق `html.escape(..., quote=True)` على جميع القيم الديناميكية في خلايا ورأس وتذييل التذاكر والسندات ومخرجات PDF للتقارير وكشوف الحساب، مع إضافة صنف `SafeHtml(str)` المقتصر على نصوص السياسات الثابتة `POLICIES` المحتوية على `<br/>`.
+- **تأمين الكوكيز حسب البيئة** ([config.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/core/config.py), [auth.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/auth.py), [csrf.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/middleware/csrf.py), [docker-compose.yml](file:///c:/Users/Mohammed/Desktop/my-system/docker-compose.yml)):
+  - إضافة المتغير الجديد `COOKIE_SECURE` (افتراضي `false`، ويُضبط `true` فقط عند التشغيل عبر HTTPS) واستبدال جميع مواضع `secure=False` الستة به.
+- **تحقق أسعار الصرف وسجل التغييرات (`ExchangeRateHistory`)**:
+  - في [schemas/settings.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/schemas/settings.py): رفض `rate <= 0` وتساوي العملتين (`422`)، وفي `get_exchange_rate_to_yer` ([accounting_service.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/services/accounting_service.py)) رفض السعر `<= 0` بـ `400`.
+  - إضافة نموذج `ExchangeRateHistory` في [exchange_rate.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/models/exchange_rate.py) و[__init__.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/models/__init__.py)، وتسجيل التغييرات في `upsert_exchange_rate`، وإضافة `GET /api/settings/exchange-rates/history` بصلاحية `require_admin` في [settings.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/settings.py)، وإنشاء وتطبيق ترحيل Alembic [b4c5d6e7f8a9_stage_7a_exchange_rate_history.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/alembic/versions/b4c5d6e7f8a9_stage_7a_exchange_rate_history.py).
+- **اختبارات التحقق الآلي**:
+  - إنشاء [test_stage7_a.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_a.py) (7 دوال اختبار تغطي البنود 1–8 عبر HTTP و`seed_initial_data`) وإضافة فحوصات 1 و2 و8 على PostgreSQL داخل [test_stage6_c_postgres.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage6_c_postgres.py)، مع تحديث رأس Alembic المقبول (`b4c5d6e7f8a9`) في `test_stage4_and_5a1_suite.py` و`test_stage5_a3.py` و`test_stage5_a4.py`.
+  - اجتياز `pytest tests -v` (**32 passed, 1 skipped**) و`py_compile` (59 ملفاً) و`npx tsc --noEmit`.
+
+## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-A)
+- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A`, `Stage 4-B`, `Stage 4-C`, `Stage 4-D`, `Stage 5-A1`, `Stage 5-A2`, `Stage 5-A3`, `Stage 5-A4`, `Stage 5-A5`, `Stage 5-B`, `Stage 5-B2`, `Stage 5-B3`, `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`.
 - **بوابات التحقق الآلي والتوثيق**:
-  - اجتياز حزمة `pytest -v` (25 اختباراً نشطاً على SQLite + تخطي اختبار PostgreSQL محلياً عند غياب `DATABASE_URL`).
-  - اجتياز وظيفة `postgres-verification` على `postgres:16-alpine` وكامل CI على GitHub Actions (`e10c652` — التشغيل `46069588674`).
-  - اجتياز فحص `npx tsc --noEmit` وبناء الواجهة الأمامية `npm run build` واختبار القبول الحي الشامل [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md).
-  - توحيد المرجع الرسمي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md) (الإصدار `4.0`) وإنشاء السجل التوثيقي الشامل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) بترميز `UTF-8` بدون BOM، مع بقاء الخطوة اليدوية الوحيدة قبل الإطلاق الفعلي وهي تجربة الطباعة الحرارية (`80mm × 60mm`) على الورق.
+  - اجتياز حزمة `pytest tests -v` (**32 passed, 1 skipped** محلياً على SQLite + متابعة `postgres-verification` على CI لـ `Stage 7-A`).
+  - تطبيق ترحيل Alembic `b4c5d6e7f8a9 (head)` على قاعدة التطوير، وخلو جميع الملفات المعدلة والجديدة من علامة `UTF-8 BOM`، واجتياز `py_compile` و`npx tsc --noEmit`.
 
 
 

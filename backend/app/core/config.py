@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     # Uploads
     UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", "./uploads")
 
+    # Security & Initial Production Admin
+    COOKIE_SECURE: bool = os.getenv("COOKIE_SECURE", "false").strip().lower() in ("1", "true", "yes")
+    INITIAL_ADMIN_USERNAME: Optional[str] = os.getenv("INITIAL_ADMIN_USERNAME", None)
+    INITIAL_ADMIN_PASSWORD: Optional[str] = os.getenv("INITIAL_ADMIN_PASSWORD", None)
+
     # Lockout configuration
     MAX_FAILED_LOGIN_ATTEMPTS: int = 5
     LOCKOUT_DURATION_MINUTES: int = 15

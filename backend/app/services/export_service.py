@@ -1,5 +1,6 @@
 import io
 import logging
+from html import escape as html_escape
 from typing import Any, Dict, List
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -113,9 +114,9 @@ def export_report_to_pdf(report: ReportSummary) -> tuple[bytes, bool]:
 
     if report.rows:
         headers = list(report.rows[0].keys())
-        headers_html = "".join([f"<th style='padding: 8px; border: 1px solid #ddd; background: #1e3a8a; color: white;'>{h}</th>" for h in headers])
+        headers_html = "".join([f"<th style='padding: 8px; border: 1px solid #ddd; background: #1e3a8a; color: white;'>{html_escape(str(h), quote=True)}</th>" for h in headers])
         for r in report.rows:
-            cells = "".join([f"<td style='padding: 6px; border: 1px solid #ddd; text-align: center;'>{r.get(h, '')}</td>" for h in headers])
+            cells = "".join([f"<td style='padding: 6px; border: 1px solid #ddd; text-align: center;'>{html_escape(str(r.get(h, '') if r.get(h, '') is not None else ''), quote=True)}</td>" for h in headers])
             rows_html += f"<tr>{cells}</tr>"
     else:
         rows_html = "<tr><td colspan='7' style='text-align: center; padding: 15px;'>لا توجد بيانات متاحة</td></tr>"
@@ -145,9 +146,9 @@ def export_report_to_pdf(report: ReportSummary) -> tuple[bytes, bool]:
     </head>
     <body onload="window.print()">
         <div class="title-box">
-            <h1>{report.title}</h1>
-            <p>الفترة / المعيار: {report.period}</p>
-            <p>إجمالي العمليات: {report.total_count} | {_format_currency_totals_summary(report)}</p>
+            <h1>{html_escape(str(report.title), quote=True)}</h1>
+            <p>الفترة / المعيار: {html_escape(str(report.period), quote=True)}</p>
+            <p>إجمالي العمليات: {report.total_count} | {html_escape(_format_currency_totals_summary(report), quote=True)}</p>
         </div>
         <table>
             <thead><tr>{headers_html}</tr></thead>
@@ -255,12 +256,12 @@ def export_ledger_to_pdf(data: dict) -> tuple[bytes, bool]:
         close_lbl = ledger.get("closing_balance_label", "")
         rows_html = ""
         for e in ledger["entries"]:
-            b_lbl = e.get("balance_label", "")
+            b_lbl = html_escape(str(e.get("balance_label", "")), quote=True)
             rows_html += (
                 f"<tr>"
-                f"<td>{e['date']}</td>"
-                f"<td>{e['reference_id']}</td>"
-                f"<td style='text-align:right;'>{e['description']}</td>"
+                f"<td>{html_escape(str(e['date']), quote=True)}</td>"
+                f"<td>{html_escape(str(e['reference_id']), quote=True)}</td>"
+                f"<td style='text-align:right;'>{html_escape(str(e['description']), quote=True)}</td>"
                 f"<td>{float(e['debit']):,.2f}</td>"
                 f"<td>{float(e['credit']):,.2f}</td>"
                 f"<td><strong>{float(e['balance']):,.2f}</strong> <span style='font-size:10px;color:#4b5563;'>({b_lbl})</span></td>"
@@ -269,12 +270,12 @@ def export_ledger_to_pdf(data: dict) -> tuple[bytes, bool]:
             
         sections_html += f"""
         <div style="margin-top: 20px;">
-            <h2 style="color: #1e3a8a; font-size: 16px;">كشف حساب ({currency})</h2>
+            <h2 style="color: #1e3a8a; font-size: 16px;">كشف حساب ({html_escape(str(currency), quote=True)})</h2>
             <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 10px; padding: 10px; background: #f3f4f6;">
                 <div>الرصيد الافتتاحي: <strong>{float(ledger['opening_balance']):,.2f}</strong></div>
                 <div>إجمالي مدين: <strong>{float(ledger['total_debit']):,.2f}</strong></div>
                 <div>إجمالي دائن: <strong>{float(ledger['total_credit']):,.2f}</strong></div>
-                <div>الرصيد الختامي: <strong>{float(ledger['closing_balance']):,.2f} ({close_lbl})</strong></div>
+                <div>الرصيد الختامي: <strong>{float(ledger['closing_balance']):,.2f} ({html_escape(str(close_lbl), quote=True)})</strong></div>
             </div>
             <table>
                 <thead>
@@ -311,8 +312,8 @@ def export_ledger_to_pdf(data: dict) -> tuple[bytes, bool]:
     </head>
     <body onload="window.print()">
         <div class="title-box">
-            <h1>كشف حساب - {entity_name}</h1>
-            <p>الفترة: {period}</p>
+            <h1>كشف حساب - {html_escape(str(entity_name), quote=True)}</h1>
+            <p>الفترة: {html_escape(str(period), quote=True)}</p>
         </div>
         {sections_html.replace('background: #f3f4f6;', 'background: #f3f4f6;').replace('<div style="display: flex;', '<div class="summary-box" style="display: flex;') or "<p style='text-align:center;'>لا توجد حركات مالية</p>"}
     </body>

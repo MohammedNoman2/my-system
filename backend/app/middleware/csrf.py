@@ -3,6 +3,7 @@ from typing import Callable
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
+from app.core.config import settings
 from app.core.security import generate_csrf_token
 
 EXEMPT_PATHS = {
@@ -57,7 +58,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
                 value=new_csrf,
                 httponly=False,  # Accessible to JavaScript for double-submit header
                 samesite="lax",
-                secure=False,    # Allow in local development / HTTP
+                secure=settings.COOKIE_SECURE,    # يُضبط true عبر COOKIE_SECURE في بيئات HTTPS فقط
                 path="/",
             )
 

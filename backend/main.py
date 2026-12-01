@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 from decimal import Decimal
 from fastapi import FastAPI, Request
@@ -19,25 +20,63 @@ from app.api.routes import (
 )
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, Base, engine
-from app.core.security import get_password_hash
+from app.core.security import get_password_hash, verify_password
 from app.middleware.csrf import CSRFMiddleware
 from app.middleware.rate_limit import limiter
 from app.models import ExchangeRate, Settings, User, UserRole
 from app.services.counter_service import init_reference_counters
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Create tables if not present
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+async def seed_initial_data(session) -> None:
+    """تهيئة العدادات والمستخدمين والإعدادات الأولية حسب بيئة التشغيل."""
+    # 1. Initialize Reference Counters
+    await init_reference_counters(session)
 
-    # Initialize default data in a session
-    async with AsyncSessionLocal() as session:
-        # 1. Initialize 8 Reference Counters
-        await init_reference_counters(session)
+    is_production = (settings.ENVIRONMENT or "").strip().lower() == "production"
 
-        # 2. Initialize default Admin user if none exists
+    if is_production:
+        # في وضع الإنتاج: يُمنع بقاء أي مستخدم بكلمة مرور افتراضية، ولا تُنشأ حسابات تجريبية
+        all_users_res = await session.execute(select(User))
+        existing_users = all_users_res.scalars().all()
+        for u in existing_users:
+            for weak_pw in ("admin123", "employee123", "accountant123"):
+                if verify_password(weak_pw, u.password_hash):
+                    raise RuntimeError(
+                        f"خطأ أمني حرج في وضع الإنتاج: المستخدم '{u.username}' ما زال يستخدم كلمة مرور افتراضية؛ يجب تغيير كلمة المرور قبل التشغيل."
+                    )
+
+        has_admin = any(u.role == UserRole.ADMIN for u in existing_users)
+        if not has_admin:
+            init_user = (
+                settings.INITIAL_ADMIN_USERNAME
+                if settings.INITIAL_ADMIN_USERNAME is not None
+                else os.getenv("INITIAL_ADMIN_USERNAME")
+            )
+            init_pass = (
+                settings.INITIAL_ADMIN_PASSWORD
+                if settings.INITIAL_ADMIN_PASSWORD is not None
+                else os.getenv("INITIAL_ADMIN_PASSWORD")
+            )
+            init_user_clean = (init_user or "").strip()
+            if (
+                not init_user_clean
+                or not init_pass
+                or len(init_pass) < 12
+                or init_pass in ("admin123", "employee123", "accountant123")
+            ):
+                raise RuntimeError(
+                    "لا يوجد مدير في وضع الإنتاج: اضبط INITIAL_ADMIN_USERNAME و INITIAL_ADMIN_PASSWORD (12 حرفاً على الأقل)"
+                )
+            admin = User(
+                username=init_user_clean,
+                password_hash=get_password_hash(init_pass),
+                full_name="مدير النظام",
+                role=UserRole.ADMIN,
+                is_active=True,
+            )
+            session.add(admin)
+    else:
+        # 2. Initialize default Admin user if none exists (development/test only)
         res = await session.execute(select(User).where(User.username == "admin"))
         admin = res.scalar_one_or_none()
         if not admin:
@@ -52,7 +91,7 @@ async def lifespan(app: FastAPI):
             )
             session.add(admin)
 
-        # 3. Initialize default Employee user for testing
+        # 3. Initialize default Employee user for testing (development/test only)
         emp_res = await session.execute(select(User).where(User.username == "employee"))
         emp = emp_res.scalar_one_or_none()
         if not emp:
@@ -67,7 +106,7 @@ async def lifespan(app: FastAPI):
             )
             session.add(emp)
 
-        # 4. Initialize default Accountant user for testing
+        # 4. Initialize default Accountant user for testing (development/test only)
         acc_res = await session.execute(select(User).where(User.username == "accountant"))
         acc = acc_res.scalar_one_or_none()
         if not acc:
@@ -82,32 +121,43 @@ async def lifespan(app: FastAPI):
             )
             session.add(acc)
 
-        # 5. Initialize Office Settings with Tagline
-        s_res = await session.execute(select(Settings).limit(1))
-        office_s = s_res.scalar_one_or_none()
-        if not office_s:
-            office_s = Settings(
-                office_name="عالم النقل",
-                tagline="للسفريات والنقل البري والتخليص",
-                address="صنعاء - الستين الجنوبي - جوار فندق أبراج النيل",
-                phone_numbers="778699440 - 771609217 - 771292978 01601217",
-                email="info@alamalnaql.com",
-                website="www.alamalnaql.com",
-                default_currency="YER",
-                footer_text="عالم النقل للسفريات - ثقتكم رصيدنا الأعلى",
-            )
-            session.add(office_s)
+    # 5. Initialize Office Settings with Tagline
+    s_res = await session.execute(select(Settings).limit(1))
+    office_s = s_res.scalar_one_or_none()
+    if not office_s:
+        office_s = Settings(
+            office_name="عالم النقل",
+            tagline="للسفريات والنقل البري والتخليص",
+            address="صنعاء - الستين الجنوبي - جوار فندق أبراج النيل",
+            phone_numbers="778699440 - 771609217 - 771292978 01601217",
+            email="info@alamalnaql.com",
+            website="www.alamalnaql.com",
+            default_currency="YER",
+            footer_text="عالم النقل للسفريات - ثقتكم رصيدنا الأعلى",
+        )
+        session.add(office_s)
 
-        # 6. Initialize Exchange Rates
-        ex_res = await session.execute(select(ExchangeRate).limit(1))
-        if not ex_res.scalars().first():
-            session.add_all([
-                ExchangeRate(from_currency="USD", to_currency="YER", rate=Decimal("530.0000")),
-                ExchangeRate(from_currency="SAR", to_currency="YER", rate=Decimal("140.0000")),
-                ExchangeRate(from_currency="USD", to_currency="SAR", rate=Decimal("3.7500")),
-            ])
+    # 6. Initialize Exchange Rates
+    ex_res = await session.execute(select(ExchangeRate).limit(1))
+    if not ex_res.scalars().first():
+        session.add_all([
+            ExchangeRate(from_currency="USD", to_currency="YER", rate=Decimal("530.0000")),
+            ExchangeRate(from_currency="SAR", to_currency="YER", rate=Decimal("140.0000")),
+            ExchangeRate(from_currency="USD", to_currency="SAR", rate=Decimal("3.7500")),
+        ])
 
-        await session.commit()
+    await session.commit()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Create tables if not present
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    # Initialize default data in a session
+    async with AsyncSessionLocal() as session:
+        await seed_initial_data(session)
 
     yield
     # Shutdown logic

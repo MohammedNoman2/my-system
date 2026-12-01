@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Optional
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, field_validator, model_validator
 
 
 class SettingsBase(BaseModel):
@@ -60,6 +60,19 @@ class ExchangeRateBase(BaseModel):
     to_currency: str
     rate: Decimal
 
+    @field_validator("rate")
+    @classmethod
+    def validate_rate_positive(cls, v: Decimal) -> Decimal:
+        if v is None or v <= Decimal("0"):
+            raise ValueError("سعر الصرف يجب أن يكون أكبر من صفر")
+        return v
+
+    @model_validator(mode="after")
+    def validate_distinct_currencies(self) -> "ExchangeRateBase":
+        if (self.from_currency or "").strip().upper() == (self.to_currency or "").strip().upper():
+            raise ValueError("لا يمكن تحديد سعر صرف لعملة مع نفسها")
+        return self
+
 
 class ExchangeRateCreate(ExchangeRateBase):
     pass
@@ -67,6 +80,13 @@ class ExchangeRateCreate(ExchangeRateBase):
 
 class ExchangeRateUpdate(BaseModel):
     rate: Decimal
+
+    @field_validator("rate")
+    @classmethod
+    def validate_rate_positive(cls, v: Decimal) -> Decimal:
+        if v is None or v <= Decimal("0"):
+            raise ValueError("سعر الصرف يجب أن يكون أكبر من صفر")
+        return v
 
 
 class ExchangeRateResponse(ExchangeRateBase):

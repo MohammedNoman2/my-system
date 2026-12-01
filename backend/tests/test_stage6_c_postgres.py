@@ -47,7 +47,7 @@ async def _run_postgres_verification():
     alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     alembic_cfg.set_main_option("sqlalchemy.url", PG_URL)
-    assert ScriptDirectory.from_config(alembic_cfg).get_current_head() == "a3b4c5d6e7f8"
+    assert ScriptDirectory.from_config(alembic_cfg).get_current_head() == "b4c5d6e7f8a9"
     await asyncio.to_thread(command.stamp, alembic_cfg, "head")
     await asyncio.to_thread(command.downgrade, alembic_cfg, "-1")
     await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
@@ -222,6 +222,137 @@ async def _run_postgres_verification():
                     db=db,
                 )
                 assert res is not None, f"Report {rt} returned None"
+
+            # 12. Stage 7-A PostgreSQL checks (1: booking ownership, 2: duplicate booking_id, 8: FX validation + history)
+            from app.middleware.rate_limit import limiter
+            try:
+                limiter.reset()
+            except Exception:
+                pass
+            async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as pg_client:
+                adm_login = await pg_client.post(
+                    "/api/auth/login",
+                    json={"username": "admin", "password": "admin123"},
+                )
+                assert adm_login.status_code == 200, adm_login.text
+                adm_headers = {"X-CSRF-Token": adm_login.json()["csrf_token"]}
+
+                cust_pg_a = Customer(name="عميل بوستجرس أ", phone_number="770991101", balance=Decimal("0"))
+                cust_pg_b = Customer(name="عميل بوستجرس ب", phone_number="770991102", balance=Decimal("0"))
+                db.add_all([cust_pg_a, cust_pg_b])
+                await db.commit()
+                await db.refresh(cust_pg_a)
+                await db.refresh(cust_pg_b)
+
+                b_pg_res = await pg_client.post(
+                    "/api/bookings/",
+                    json={
+                        "type": "parcel",
+                        "customer_id": cust_pg_b.id,
+                        "supplier_id": supp.id,
+                        "cost_price": 800,
+                        "selling_price": 1000,
+                        "paid_amount": 0,
+                        "currency": "YER",
+                        "payment_method": "cash",
+                        "use_credit_balance": False,
+                        "parcel_details": {
+                            "sender_name": "عميل بوستجرس ب",
+                            "sender_phone": "770991102",
+                            "receiver_name": "مستلم بوستجرس",
+                            "receiver_phone": "770991109",
+                            "delivery_destination": "عدن",
+                            "parcel_type": "وثيقة",
+                            "weight": 1.0,
+                            "shipping_date": today.isoformat(),
+                        },
+                    },
+                    headers=adm_headers,
+                )
+                assert b_pg_res.status_code == 201, b_pg_res.text
+                b_pg_id = b_pg_res.json()["id"]
+
+                # Test 1: Cross-customer allocation -> 400
+                cross_res = await pg_client.post(
+                    "/api/finance/receipt-voucher/v2",
+                    json={
+                        "entity_type": "customer",
+                        "entity_id": cust_pg_a.id,
+                        "total_amount": 500,
+                        "currency": "YER",
+                        "payment_method": "cash",
+                        "allocations": [{"booking_id": b_pg_id, "allocated_amount": 500}],
+                    },
+                    headers=adm_headers,
+                )
+                assert cross_res.status_code == 400, cross_res.text
+
+                # Test 2: Duplicate booking_id -> 400
+                dup_res = await pg_client.post(
+                    "/api/finance/receipt-voucher/v2",
+                    json={
+                        "entity_type": "customer",
+                        "entity_id": cust_pg_b.id,
+                        "total_amount": 400,
+                        "currency": "YER",
+                        "payment_method": "cash",
+                        "allocations": [
+                            {"booking_id": b_pg_id, "allocated_amount": 200},
+                            {"booking_id": b_pg_id, "allocated_amount": 200},
+                        ],
+                    },
+                    headers=adm_headers,
+                )
+                assert dup_res.status_code == 400, dup_res.text
+
+                # Test 1 success: Same customer -> 201 (exercises real PostgreSQL FOR UPDATE locks)
+                ok_pg_rv = await pg_client.post(
+                    "/api/finance/receipt-voucher/v2",
+                    json={
+                        "entity_type": "customer",
+                        "entity_id": cust_pg_b.id,
+                        "total_amount": 500,
+                        "currency": "YER",
+                        "payment_method": "cash",
+                        "allocations": [{"booking_id": b_pg_id, "allocated_amount": 500}],
+                    },
+                    headers=adm_headers,
+                )
+                assert ok_pg_rv.status_code == 201, ok_pg_rv.text
+
+                # Test 8: FX validation & ExchangeRateHistory on PostgreSQL
+                bad_fx = await pg_client.post(
+                    "/api/settings/exchange-rates",
+                    json={"from_currency": "EUR", "to_currency": "YER", "rate": 0},
+                    headers=adm_headers,
+                )
+                assert bad_fx.status_code == 422, bad_fx.text
+
+                fx_1 = await pg_client.post(
+                    "/api/settings/exchange-rates",
+                    json={"from_currency": "EUR", "to_currency": "YER", "rate": 580},
+                    headers=adm_headers,
+                )
+                assert fx_1.status_code == 200, fx_1.text
+
+                fx_2 = await pg_client.post(
+                    "/api/settings/exchange-rates",
+                    json={"from_currency": "EUR", "to_currency": "YER", "rate": 590},
+                    headers=adm_headers,
+                )
+                assert fx_2.status_code == 200, fx_2.text
+
+                hist_pg = await pg_client.get("/api/settings/exchange-rates/history")
+                assert hist_pg.status_code == 200, hist_pg.text
+                assert len(hist_pg.json()) >= 2
+
+                emp_login = await pg_client.post(
+                    "/api/auth/login",
+                    json={"username": "employee", "password": "employee123"},
+                )
+                assert emp_login.status_code == 200, emp_login.text
+                hist_pg_emp = await pg_client.get("/api/settings/exchange-rates/history")
+                assert hist_pg_emp.status_code == 403, hist_pg_emp.text
 
 
 def test_stage_6c_postgresql_full_verification():

@@ -124,8 +124,14 @@ async def get_exchange_rate_to_yer(session: AsyncSession, currency: str) -> Deci
     )
     res = await session.execute(stmt)
     rate = res.scalar_one_or_none()
-    if rate:
-        return Decimal(str(rate))
+    if rate is not None:
+        dec_rate = Decimal(str(rate))
+        if dec_rate <= Decimal("0"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="سعر صرف العملة غير صالح، راجع الإعدادات",
+            )
+        return dec_rate
     
     # Fallback to standard rates if not configured in DB
     fallbacks = {
