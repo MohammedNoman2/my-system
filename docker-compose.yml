@@ -43,6 +43,8 @@ services:
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost}
       # COOKIE_SECURE: يُضبط true فقط عند التشغيل عبر HTTPS، وإلا لن يعمل تسجيل الدخول على HTTP
       - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - INITIAL_ADMIN_USERNAME=${INITIAL_ADMIN_USERNAME:-}
+      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-}
       - UPLOAD_DIR=/app/uploads
     volumes:
       - backend_uploads:/app/uploads
