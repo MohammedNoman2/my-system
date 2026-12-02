@@ -244,7 +244,7 @@ async def _run_5b_batch_and_infants():
         ).scalar_one()
         settings_obj = (await db.execute(select(Settings).limit(1))).scalar_one()
         html = generate_voucher_html(first_bk, settings_obj, mode="thermal")
-        assert "80mm 60mm" in html
+        assert "210mm 73mm" in html
         assert "رضيع علي الحداد" not in html
 
     await engine.dispose()

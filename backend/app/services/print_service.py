@@ -74,12 +74,12 @@ def build_cell_html(label: str, value: Any, bold_value: bool = True, is_thermal:
     safe_label = _esc(label)
     safe_val = _esc(raw_val)
     weight_class = "font-bold" if bold_value else "font-normal"
-    cell_pad = "2px 3px" if is_thermal else "6px 8px"
-    cell_fs = "6.5px" if is_thermal else "13px"
-    label_fs = "6px" if is_thermal else "11px"
-    label_ml = "2px" if is_thermal else "6px"
+    cell_pad = "2.5px 5px" if is_thermal else "6px 8px"
+    cell_fs = "9.5px" if is_thermal else "13px"
+    label_fs = "8px" if is_thermal else "11px"
+    label_ml = "4px" if is_thermal else "6px"
     return f"""
-    <td style="border: {'0.7px' if is_thermal else '1px'} solid #1f2937; padding: {cell_pad}; vertical-align: middle; text-align: right; font-size: {cell_fs}; line-height: {'1.15' if is_thermal else '1.35'};">
+    <td style="border: {'0.8px' if is_thermal else '1px'} solid #1f2937; padding: {cell_pad}; vertical-align: middle; text-align: right; font-size: {cell_fs}; line-height: {'1.2' if is_thermal else '1.35'};">
         <span style="color: #4b5563; font-size: {label_fs}; display: inline-block; margin-left: {label_ml};">{safe_label}:</span>
         <span class="{weight_class}" style="color: #111827; font-weight: {'bold' if bold_value else 'normal'};">{safe_val}</span>
     </td>
@@ -105,7 +105,7 @@ def build_field_table_html(rows: List[List[Dict[str, Any]]], is_thermal: bool = 
         row_str = f"<tr>{''.join(cells_html)}</tr>"
         table_rows_html.append(row_str)
 
-    tbl_margin = "3px 0 3px 0" if is_thermal else "10px 0 12px 0"
+    tbl_margin = "3px 0" if is_thermal else "10px 0 12px 0"
     tbl_border = "1px" if is_thermal else "1.5px"
     return f"""
     <table style="width: 100%; border-collapse: collapse; margin: {tbl_margin}; border: {tbl_border} solid #1f2937; table-layout: fixed;">
@@ -280,70 +280,80 @@ def get_booking_rows(booking: Booking) -> List[List[Dict[str, Any]]]:
 
     return rows
 
-def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str = "thermal") -> str:
-    title = TITLES.get(booking.type, "سند حجز")
-    policy_raw = POLICIES.get(booking.type, "")
-    policy = SafeHtml(policy_raw) if policy_raw else ""
+def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] = None) -> str:
+    """يبني كتلة CSS مرة واحدة لوضع التذكرة الحرارية (210mm × 73mm) أو وضع A4 الرسمي."""
     is_thermal = (mode == "thermal")
-    rows = get_booking_rows(booking)
-    table_html = build_field_table_html(rows, is_thermal=is_thermal)
-
-    logo_src = getattr(office_settings, "logo_data", None) or (
-        office_settings.logo_image_url if office_settings.logo_image_url and os.path.exists(office_settings.logo_image_url) else None
-    )
-    logo_max_h = "32px" if is_thermal else "68px"
-    if logo_src:
-        logo_content = f'<img src="{_esc(logo_src)}" style="max-width: 100%; max-height: {logo_max_h}; object-fit: contain; display: block;" />'
-    else:
-        logo_content = f'<div style="font-size: {"8px" if is_thermal else "14px"}; font-weight: bold; color: #111827; text-align: center;">{_esc(office_settings.office_name)}</div>'
-
-    container_width = "77mm" if is_thermal else "277mm"
-    container_padding = "1mm" if is_thermal else "14px"
-
-    html = f"""<!DOCTYPE html>
-<html dir="rtl" lang="ar">
-<head>
-    <meta charset="UTF-8">
-    <title>{_esc(title)} - {_esc(booking.ticket_number)}</title>
-    <style>
+    if is_thermal:
+        return f"""
         {_font_face_css()}
         @page {{
-            size: {'80mm 60mm' if is_thermal else 'A4 landscape'};
-            margin: {'1.5mm' if is_thermal else '10mm'};
+            size: 210mm 73mm;
+            margin: 0;
         }}
         * {{
             box-sizing: border-box;
             font-family: 'Cairo', 'Noto Sans Arabic', sans-serif;
         }}
-        body {{
+        html, body {{
             margin: 0;
             padding: 0;
             background: #ffffff;
             direction: rtl;
-            font-size: {'7px' if is_thermal else '12px'};
+            font-size: 10px;
             color: #111827;
         }}
-        .voucher-container {{
-            width: {container_width};
-            max-width: 100%;
-            margin: 0 auto;
-            padding: {container_padding};
+        .ticket {{
+            box-sizing: border-box;
+            width: 210mm;
+            height: 72.5mm;
+            overflow: hidden;
+            padding: 2.5mm 4mm;
             background: #ffffff;
+            break-inside: avoid;
             page-break-inside: avoid;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }}
+        .ticket + .ticket {{
+            break-before: page;
+            page-break-before: always;
+        }}
+        @media screen {{
+            body {{
+                background: #e5e7eb;
+                padding: 12px 0;
+            }}
+            .ticket {{
+                width: 210mm;
+                margin: 0 auto 8px auto;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+            }}
+        }}
+        @media print {{
+            html, body {{
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }}
+            .ticket {{
+                margin: 0 !important;
+                box-shadow: none !important;
+            }}
         }}
         .header {{
             display: flex;
             flex-direction: row-reverse;
             justify-content: space-between;
             align-items: center;
-            gap: {'4px' if is_thermal else '12px'};
-            border-bottom: {'1.2px' if is_thermal else '2px'} solid #111827;
-            padding-bottom: {'3px' if is_thermal else '8px'};
-            margin-bottom: {'3px' if is_thermal else '6px'};
+            gap: 8px;
+            border-bottom: 1.2px solid #111827;
+            padding-bottom: 3px;
+            margin-bottom: 3px;
         }}
         .logo-box {{
-            width: {'46px' if is_thermal else '115px'};
-            height: {'34px' if is_thermal else '70px'};
+            width: 72px;
+            height: 38px;
             border: none;
             display: flex;
             align-items: center;
@@ -356,45 +366,167 @@ def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str
             flex-grow: 1;
         }}
         .center-title {{
-            font-size: {'10px' if is_thermal else '22px'};
+            font-size: 15px;
+            font-weight: 900;
+            margin: 0;
+            color: #000000;
+            line-height: 1.15;
+        }}
+        .center-ref {{
+            font-size: 10px;
+            font-weight: bold;
+            margin-top: 2px;
+            color: #374151;
+            direction: ltr;
+        }}
+        .office-identity {{
+            text-align: right;
+            max-width: 72mm;
+        }}
+        .office-name {{
+            font-size: 12px;
+            font-weight: 900;
+            color: #000000;
+            margin: 0;
+            line-height: 1.15;
+        }}
+        .office-tagline {{
+            font-size: 8.5px;
+            font-weight: 700;
+            color: #374151;
+            margin: 1px 0;
+            line-height: 1.15;
+        }}
+        .office-address {{
+            font-size: 7.5px;
+            color: #4b5563;
+            margin: 0;
+            line-height: 1.15;
+        }}
+        .office-phones {{
+            font-size: 7.5px;
+            font-weight: bold;
+            color: #1f2937;
+            margin: 0;
+            direction: ltr;
+            text-align: right;
+            line-height: 1.15;
+        }}
+        .policy-box {{
+            font-size: 7.2px;
+            color: #4b5563;
+            line-height: 1.2;
+            text-align: right;
+            border-top: 1px solid #d1d5db;
+            padding-top: 2px;
+            margin-top: 2px;
+        }}
+        .footer {{
+            text-align: center;
+            font-size: 8.5px;
+            font-weight: bold;
+            color: #111827;
+            margin-top: 2px;
+            padding-top: 2px;
+            border-top: 1px solid #111827;
+        }}
+        """
+
+    return f"""
+        {_font_face_css()}
+        @page {{
+            size: A4 landscape;
+            margin: 10mm;
+        }}
+        * {{
+            box-sizing: border-box;
+            font-family: 'Cairo', 'Noto Sans Arabic', sans-serif;
+        }}
+        body {{
+            margin: 0;
+            padding: 0;
+            background: #ffffff;
+            direction: rtl;
+            font-size: 12px;
+            color: #111827;
+        }}
+        .ticket, .voucher-container {{
+            width: 277mm;
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 14px;
+            background: #ffffff;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }}
+        .ticket + .ticket {{
+            break-before: page;
+            page-break-before: always;
+        }}
+        .header {{
+            display: flex;
+            flex-direction: row-reverse;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 2px solid #111827;
+            padding-bottom: 8px;
+            margin-bottom: 6px;
+        }}
+        .logo-box {{
+            width: 115px;
+            height: 70px;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            flex-shrink: 0;
+        }}
+        .center-info {{
+            text-align: center;
+            flex-grow: 1;
+        }}
+        .center-title {{
+            font-size: 22px;
             font-weight: 900;
             margin: 0;
             color: #000000;
             line-height: 1.1;
         }}
         .center-ref {{
-            font-size: {'7.5px' if is_thermal else '15px'};
+            font-size: 15px;
             font-weight: bold;
-            margin-top: {'1px' if is_thermal else '4px'};
+            margin-top: 4px;
             color: #374151;
             direction: ltr;
         }}
         .office-identity {{
             text-align: right;
-            max-width: {'34mm' if is_thermal else '260px'};
+            max-width: 260px;
         }}
         .office-name {{
-            font-size: {'8.5px' if is_thermal else '18px'};
+            font-size: 18px;
             font-weight: 900;
             color: #000000;
             margin: 0;
             line-height: 1.1;
         }}
         .office-tagline {{
-            font-size: {'6px' if is_thermal else '12px'};
+            font-size: 12px;
             font-weight: 700;
             color: #374151;
-            margin: {'0.5px 0' if is_thermal else '2px 0'};
+            margin: 2px 0;
             line-height: 1.1;
         }}
         .office-address {{
-            font-size: {'5.5px' if is_thermal else '10px'};
+            font-size: 10px;
             color: #4b5563;
             margin: 0;
             line-height: 1.1;
         }}
         .office-phones {{
-            font-size: {'5.5px' if is_thermal else '10px'};
+            font-size: 10px;
             font-weight: bold;
             color: #1f2937;
             margin: 0;
@@ -403,26 +535,44 @@ def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str
             line-height: 1.1;
         }}
         .policy-box {{
-            font-size: {'5px' if is_thermal else '9px'};
+            font-size: 9px;
             color: #4b5563;
-            line-height: {'1.15' if is_thermal else '1.35'};
+            line-height: 1.35;
             border-top: 1px solid #d1d5db;
-            padding-top: {'2px' if is_thermal else '6px'};
-            margin-top: {'2px' if is_thermal else '4px'};
+            padding-top: 6px;
+            margin-top: 4px;
         }}
         .footer {{
             text-align: center;
-            font-size: {'6px' if is_thermal else '11px'};
+            font-size: 11px;
             font-weight: bold;
             color: #111827;
-            margin-top: {'2px' if is_thermal else '8px'};
-            padding-top: {'2px' if is_thermal else '4px'};
-            border-top: {'1px' if is_thermal else '1.5px'} solid #111827;
+            margin-top: 8px;
+            padding-top: 4px;
+            border-top: 1.5px solid #111827;
         }}
-    </style>
-</head>
-<body>
-    <div class="voucher-container">
+    """
+
+
+def build_ticket_fragment(booking: Booking, office_settings: Settings, mode: str = "thermal") -> str:
+    """يبني قطعة HTML لتذكرة واحدة ملفوفة في <section class="ticket">."""
+    title = TITLES.get(booking.type, "سند حجز")
+    policy_raw = POLICIES.get(booking.type, "")
+    policy = SafeHtml(policy_raw) if policy_raw else ""
+    is_thermal = (mode == "thermal")
+    rows = get_booking_rows(booking)
+    table_html = build_field_table_html(rows, is_thermal=is_thermal)
+
+    logo_src = getattr(office_settings, "logo_data", None) or (
+        office_settings.logo_image_url if office_settings.logo_image_url and os.path.exists(office_settings.logo_image_url) else None
+    )
+    logo_max_h = "36px" if is_thermal else "68px"
+    if logo_src:
+        logo_content = f'<img src="{_esc(logo_src)}" style="max-width: 100%; max-height: {logo_max_h}; object-fit: contain; display: block;" />'
+    else:
+        logo_content = f'<div style="font-size: {"10px" if is_thermal else "14px"}; font-weight: bold; color: #111827; text-align: center;">{_esc(office_settings.office_name)}</div>'
+
+    return f"""    <section class="ticket">
         <div class="header">
             <div class="logo-box">
                 {logo_content}
@@ -448,11 +598,52 @@ def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str
         <div class="footer">
             {_esc(office_settings.footer_text)}
         </div>
-    </div>
+    </section>"""
+
+
+def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str = "thermal") -> str:
+    title = TITLES.get(booking.type, "سند حجز")
+    css_block = build_ticket_css(mode=mode, office_settings=office_settings)
+    fragment = build_ticket_fragment(booking, office_settings, mode=mode)
+    return f"""<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <title>{_esc(title)} - {_esc(booking.ticket_number)}</title>
+    <style>
+{css_block}
+    </style>
+</head>
+<body>
+{fragment}
 </body>
 </html>
 """
-    return html
+
+
+def generate_batch_html(bookings: List[Booking], office_settings: Settings, mode: str = "thermal") -> str:
+    """يبني مستند HTML واحداً يحتوي عدة تذاكر متتابعة دون أي فاصل بعد الأخيرة."""
+    if not bookings:
+        raise ValueError("قائمة الحجوزات للطباعة فارغة")
+
+    css_block = build_ticket_css(mode=mode, office_settings=office_settings)
+    fragments = "\n".join(
+        build_ticket_fragment(b, office_settings, mode=mode) for b in bookings
+    )
+    return f"""<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <title>طباعة التذاكر ({len(bookings)})</title>
+    <style>
+{css_block}
+    </style>
+</head>
+<body>
+{fragments}
+</body>
+</html>
+"""
 
 
 def generate_voucher_pdf(booking: Booking, office_settings: Settings, mode: str = "thermal") -> bytes:
@@ -462,6 +653,13 @@ def generate_voucher_pdf(booking: Booking, office_settings: Settings, mode: str 
     else:
         # Fallback to HTML string encoded as bytes if weasyprint dynamic library is absent on host
         return html_content.encode("utf-8")
+
+
+def generate_batch_pdf(bookings: List[Booking], office_settings: Settings, mode: str = "thermal") -> bytes:
+    html_content = generate_batch_html(bookings, office_settings, mode)
+    if WEASYPRINT_AVAILABLE:
+        return HTML(string=html_content).write_pdf()
+    return html_content.encode("utf-8")
 
 
 def generate_financial_voucher_html(

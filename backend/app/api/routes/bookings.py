@@ -36,7 +36,12 @@ from app.schemas.booking import (
     TransportBatchCreate,
 )
 from app.services.counter_service import get_next_reference_number
-from app.services.print_service import generate_voucher_html, generate_voucher_pdf
+from app.services.print_service import (
+    generate_batch_html,
+    generate_batch_pdf,
+    generate_voucher_html,
+    generate_voucher_pdf,
+)
 from app.services.accounting_service import (
     AccountingMismatchException,
     create_entity_accounts,
@@ -1203,6 +1208,82 @@ async def list_bookings(
     bookings = res.scalars().all()
 
     return [format_booking_response(b, current_user.role) for b in bookings]
+
+
+@router.get("/print-batch")
+async def print_booking_batch(
+    ids: str = Query(..., description="قائمة معرّفات الحجوزات مفصولة بفواصل"),
+    mode: str = Query("thermal", pattern="^(thermal|a4)$"),
+    format: str = Query("html", pattern="^(html|pdf)$"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    raw_parts = [p.strip() for p in (ids or "").split(",") if p.strip()]
+    if not raw_parts:
+        raise HTTPException(status_code=400, detail="يجب تحديد معرّف حجز واحد على الأقل للطباعة")
+
+    ordered_ids: List[int] = []
+    seen_ids = set()
+    for part in raw_parts:
+        if not part.isdigit() or int(part) <= 0:
+            raise HTTPException(status_code=400, detail="معرّفات الحجوزات يجب أن تكون أرقاماً صحيحة موجبة")
+        bid = int(part)
+        if bid not in seen_ids:
+            seen_ids.add(bid)
+            ordered_ids.append(bid)
+
+    if len(ordered_ids) > 50:
+        raise HTTPException(status_code=400, detail="الحد الأقصى للطباعة الجماعية هو 50 تذكرة في الطلب الواحد")
+
+    stmt = (
+        select(Booking)
+        .where(Booking.id.in_(ordered_ids))
+        .options(
+            selectinload(Booking.customer),
+            selectinload(Booking.employee),
+            selectinload(Booking.supplier),
+            selectinload(Booking.flight_details),
+            selectinload(Booking.transport_details),
+            selectinload(Booking.visa_details),
+            selectinload(Booking.passport_details),
+            selectinload(Booking.parcel_details),
+        )
+    )
+    res = await db.execute(stmt)
+    bookings_map = {b.id: b for b in res.scalars().all()}
+
+    for bid in ordered_ids:
+        if bid not in bookings_map:
+            raise HTTPException(status_code=404, detail=f"الحجز #{bid} غير موجود")
+
+    ordered_bookings = [bookings_map[bid] for bid in ordered_ids]
+
+    if current_user.role == UserRole.EMPLOYEE:
+        for b in ordered_bookings:
+            if b.employee_id != current_user.id:
+                raise HTTPException(status_code=403, detail="لا يمكنك طباعة حجز تابع لموظف آخر")
+
+    s_res = await db.execute(select(Settings).limit(1))
+    office_settings = s_res.scalar_one_or_none()
+    if not office_settings:
+        office_settings = Settings()
+
+    if format == "pdf":
+        from app.services.print_service import WEASYPRINT_AVAILABLE
+        if WEASYPRINT_AVAILABLE:
+            pdf_data = generate_batch_pdf(ordered_bookings, office_settings, mode=mode)
+            return Response(
+                content=pdf_data,
+                media_type="application/pdf",
+                headers={"Content-Disposition": "inline; filename=vouchers-batch.pdf"},
+            )
+        html_print = generate_batch_html(ordered_bookings, office_settings, mode=mode).replace(
+            "<body>", '<body onload="window.print()">'
+        )
+        return Response(content=html_print, media_type="text/html; charset=utf-8")
+
+    html_content = generate_batch_html(ordered_bookings, office_settings, mode=mode)
+    return Response(content=html_content, media_type="text/html; charset=utf-8")
 
 
 @router.get("/{id}")

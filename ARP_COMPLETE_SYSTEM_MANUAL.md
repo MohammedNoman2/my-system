@@ -1,7 +1,7 @@
-# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.0 — ما بعد إتمام Stage 6-C والاختبار الحي الشامل)
+# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.2 — ما بعد إتمام Stage 7-B)
 
-- **آخر تحديث:** `2026-12-01`
-- **الإصدار المرجعي الحالي:** `v4.0 Production-Ready (Post Stage 6-C — Commit e10c652)`
+- **آخر تحديث:** `2026-12-03`
+- **الإصدار المرجعي الحالي:** `v4.2 Release-Hardened (Post Stage 7-B)`
 - **وثائق السجل والقبول المرتبطة:** [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) | [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) | [DEV_LOG.md](file:///c:/Users/Mohammed/Desktop/my-system/DEV_LOG.md)
 
 ## Advanced Reservation Platform — منصة الحجوزات المتقدمة (عالم النقل)
@@ -33,7 +33,7 @@
   * فحص المرفوعات: فحص الحجم الأقصى (`2MB`) والتوقيع الثنائي الفعلي (`Magic Bytes`) لصور الشعار (`PNG/JPEG/WEBP`) وحظر ملفات `SVG` لمنع ثغرات `Stored XSS`، مع عزل مسار الرفع عبر `STATIC_UPLOADS_DIR`.
 
 * **المطبوعات والتقارير والـ OCR:**
-  * الطباعة وتوليد PDF: `WeasyPrint >= 61.0` مع خطوط `Cairo-Regular.ttf` و`Cairo-Bold.ttf` المحلية، وفحص توفر `WEASYPRINT_AVAILABLE` لتفعيل الحفظ القياسي عبر المتصفح (`Save as PDF`) تلقائياً عند غياب مكتبات النظام، مع دعم تنسيق التذكرة الحرارية الأفقية `80mm × 60mm` في صفحة واحدة مع الشعار بدون إطار مزدوج.
+  * الطباعة وتوليد PDF: `WeasyPrint >= 61.0` مع خطوط `Cairo-Regular.ttf` و`Cairo-Bold.ttf` المحلية، وفحص توفر `WEASYPRINT_AVAILABLE` لتفعيل الحفظ القياسي عبر المتصفح (`Save as PDF`) تلقائياً عند غياب مكتبات النظام، مع دعم تنسيق التذكرة الحرارية الأفقية **`210mm × 73mm`** (ارتفاع التذكرة `72.5mm` مع فاصل `.ticket + .ticket` بين التذاكر فقط) والطباعة الدفعية (`print-batch`) مع الشعار بدون إطار مزدوج. وتُستخدم مكتبة `pypdf >= 4.0.0` في حزمة التطوير (`backend/requirements-dev.txt`) لاختبارات استخراج النص ومنع القصّ الصامت دون إضافتها لمتطلبات الإنتاج.
   * تصدير الجداول: `openpyxl >= 3.1.2` مع فصل مجاميع العملات والمعادل بالريال اليمني.
   * القراءة الضوئية للوثائق: `pytesseract >= 0.3.10` + `Pillow` مع الكشف التلقائي عن مسار التثبيت على Windows، ودعم MRZ (`P<...`)، وقصر استخراج الـ OCR على رقم الوثيقة وتاريخ الميلاد ومحل الميلاد لإلزام إدخال الاسم الثلاثي واللقب يدوياً بدقة.
 
@@ -122,7 +122,7 @@
 
 ## 5. المسارات البرمجية المعتمدة (Canonical REST API Endpoints)
 
-*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **68 مساراً** عبر 9 موجهات + نقطة الفحص الصحي `GET /api/health`)*
+*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **69 مساراً** عبر 9 موجهات + نقطة الفحص الصحي `GET /api/health`)*
 
 ### 5.1 الصحة والمصادقة (`/api/health` و`/api/auth`)
 
@@ -146,7 +146,8 @@
 * `POST /api/bookings/{id}/cancel` — إلغاء الحجز وتوليد قيد عكسي محاسبي وإثبات غرامة الإلغاء (`4201`) والمسترد حسب القناة، وإرجاع `credit_applied`.
 * `POST /api/bookings/{id}/postpone` — تأجيل موعد الرحلة وتوثيق السبب في سجل التدقيق.
 * `POST /api/bookings/{id}/reroute` — تعديل مسار الرحلة وتوليد قيد تسوية لفارق السعر (`REROUTE`).
-* `GET /api/bookings/{id}/print` — طباعة سند الحجز (`mode=thermal|a4`, `format=html|pdf`).
+* `GET /api/bookings/print-batch` — طباعة دفعة حجوزات في مستند موحد (`ids` بحد أقصى 50، `mode=thermal|a4`, `format=html|pdf`) مع تطبيق صلاحيات الموظف.
+* `GET /api/bookings/{id}/print` — طباعة سند الحجز الفردي (`mode=thermal|a4`, `format=html|pdf`).
 
 ### 5.3 المالية والورديات والأستاذ العام (`/api/finance`)
 
@@ -175,7 +176,7 @@
 * **`/api/settings`** (18 مساراً): `GET /public`, `GET /office`, `PUT /office`, `POST /logo`, `GET /exchange-rates`, `POST /exchange-rates`, **`GET /exchange-rates/history`**, `GET /users`, `POST /users`, `PUT /users/{id}`, `PATCH /users/{user_id}/status`, `POST /users/{user_id}/reset-password`, `GET /audit-logs` (يدعم فلاتر `action`, `table_name`, `date_from`, `date_to`, `search`), `POST /backup`, `GET /backups`, `GET /backups/{filename}/download`, `GET /period-lock`, `PUT /period-lock`.
 * **`/api/ocr`** (2 مساران): `POST /extract-passport`, `POST /extract-id`.
 
-## 6. سجل المراحل الهندسية والعمليات الجراحية المنجزة (`Step 0` إلى `Stage 7-A`)
+## 6. سجل المراحل الهندسية والعمليات الجراحية المنجزة (`Step 0` إلى `Stage 7-B`)
 
 للتفاصيل الحرفية الكاملة لكل مرحلة وملفاتها المتأثرة وأرقام إيداعاتها يُرجى مراجعة [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) وتقرير القبول الحي [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md):
 
@@ -191,14 +192,16 @@
 10. **`Stage 6-A` (`406870d`)**: إزالة الملفات والمكتبات المهملة (`passlib`), دعم `Redis` المرن في `rate_limit.py`, واختبار ASGI حقيقي لإطلاق `429`.
 11. **`Stage 6-B` (`1825bf1`)**: إصلاح جمع العملات في بطاقات الملخص المالي بصفحة `/finance` عبر التفصيل لكل عملة والمعادل الحي بالريال اليمني.
 12. **`Stage 6-C` (`bcb126c`, `e10c652`)**: إصلاح صياغة الترحيل `0dbfa8a9c1fc` لدعم PostgreSQL، وإضافة اختبار التحقق الشامل على PostgreSQL 16 (`test_stage6_c_postgres.py`) وربطه بوظيفة `postgres-verification` في CI.
-13. **`Stage 7-A` (الأمان وسلامة المال)**: فحص ملكية الحجز ومنع التكرار والأقفال في `receipt-voucher/v2`، فحص رصيد الصندوق `1101-*` في الاسترداد وإلغاء السند، منع المستخدمين الافتراضيين في الإنتاج، تهريب HTML في الطباعة والتصدير، الكوكيز الآمنة عبر `COOKIE_SECURE`، والتحقق من أسعار الصرف مع سجل `ExchangeRateHistory` (`b4c5d6e7f8a9`).
+13. **`Stage 7-A` (`912bdf3`) (الأمان وسلامة المال)**: فحص ملكية الحجز ومنع التكرار والأقفال في `receipt-voucher/v2`، فحص رصيد الصندوق `1101-*` في الاسترداد وإلغاء السند، منع المستخدمين الافتراضيين في الإنتاج، تهريب HTML في الطباعة والتصدير، الكوكيز الآمنة عبر `COOKIE_SECURE`، والتحقق من أسعار الصرف مع سجل `ExchangeRateHistory` (`b4c5d6e7f8a9`).
+14. **`Stage 7-B` (اختبار Docker الآلي + الطباعة الحرارية 210×73 مم)**: إنشاء سكربت فحص الدخان `backend/scripts/docker_smoke.py` وإضافة وظيفة `docker-smoke` في `.github/workflows/ci.yml` (تشغيل Docker Compose وفحص Trivy تحذيري + التحقق من رفض الإقلاع عند غياب `INITIAL_ADMIN_*`)، وترقية الطباعة الحرارية إلى مقاس `210mm × 73mm` مع فاصل `.ticket + .ticket` وتنسيقات `@media screen`/`@media print` ومحاذاة مربع السياسات، وإضافة `GET /api/bookings/print-batch` وتحديث `BookingPrintModal.tsx` لطباعة المستند الموحد في `iframe` واحد، مع إضافة `pypdf` في `backend/requirements-dev.txt` لاختبارات `test_stage7_b.py` في Docker وCI.
 
 ## 7. حالة الإصدار المعتمد للنظام (System Release Status)
 
-* **رقم الإصدار:** `v4.1 Security-Hardened (Post Stage 7-A)`
-* **المسارات النشطة:** **68 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
+* **رقم الإصدار:** `v4.2 Release-Hardened (Post Stage 7-B)`
+* **المسارات النشطة:** **69 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
 * **جاهزية قواعد البيانات:**
-  * **SQLite (`backend/arp.db`):** اجتياز **32/32 اختباراً نشطاً** في `pytest tests -v` (مع تخطي اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`).
-  * **PostgreSQL 16 (`asyncpg`):** اجتياز كامل وظيفة `postgres-verification` على `postgres:16-alpine` في GitHub Actions (متضمناً فحوصات الترحيل `b4c5d6e7f8a9` وملكية الحجز وتكرار التخصيص وسجل أسعار الصرف).
-* **الواجهة الأمامية:** مبنية ومختبرة بنجاح عبر `React 18` و`TypeScript` (`tsc -b && vite build`) ومختبرة حياً عبر متصفح Chrome الحقيقي بدون أخطاء في Console أو استجابات `500/404` غير متوقعة.
-* **الإجراء اليدوي الوحيد المتبقي قبل الإطلاق الفعلي:** تجربة طباعة التذكرة الحرارية (`80mm × 60mm`) ورقياً على الطابعة الحرارية الفعلية في مكتب العمل.
+  * **SQLite / Docker Linux:** اجتياز **33/33 اختباراً نشطاً** في `pytest -v` داخل حاوية Docker Linux (`33 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`) مع الفحص البصري للتذاكر الخمس بمقاس `210×73` مم.
+  * **PostgreSQL 16 (`asyncpg`):** اجتياز كامل وظيفة `postgres-verification` على `postgres:16-alpine` في GitHub Actions.
+  * **فحص Docker الإنتاجي (`docker-smoke`):** وظيفة آلية في GitHub Actions للتحقق من مكدس `postgres + redis + backend + frontend (Nginx)` ورفض غياب `INITIAL_ADMIN_*` وفحص Trivy الأمني.
+* **الواجهة الأمامية:** مبنية ومختبرة بنجاح عبر `React 18` و`TypeScript` (`tsc --noEmit && vite build`) ومختبرة حياً عبر متصفح Chrome الحقيقي بدون أخطاء في Console أو استجابات `500/404` غير متوقعة.
+* **الإجراء اليدوي الوحيد المتبقي قبل الإطلاق الفعلي:** تجربة طباعة التذكرة الحرارية (`210mm × 73mm`) ورقياً على الطابعة الحرارية الفعلية في مكتب العمل مع ضبط هوامش المتصفح على `None` وتفعيل `Background graphics`.

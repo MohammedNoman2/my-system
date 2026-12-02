@@ -1,13 +1,13 @@
 # DEV_LOG (الخريطة المعمارية ونقطة التوقف للمهندسين)
 
-## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-A)
+## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-B)
 - **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (10 ترحيلات حتى `b4c5d6e7f8a9 (head)`) لترقية القواعد القائمة.
 - **حالة التحقق والإطلاق**:
-  - اجتياز **32/32 اختباراً نشطاً** على SQLite (`32 passed, 1 skipped`) متضمنة اختبارات المرحلة 7-A الثمانية، واجتياز `tsc --noEmit` في الواجهة الأمامية.
+  - اجتياز **33/33 اختباراً نشطاً** داخل حاوية Docker Linux (`33 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL عند غياب `DATABASE_URL`) متضمنة اختبار المرحلة `7-B` (`WeasyPrint` + `pypdf`) بدون أي تخطٍ، والفحص البصري للتذاكر الحرارية الخمس بمقاس `210×73` مم، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
   - اجتياز الاختبار الحي الشامل عبر متصفح Chrome بنسبة 100% والموثق في [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) مع السجل التاريخي الكامل للمراحل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md).
 - **الوظائف المنجزة 100%**:
-  - نظام المصادقة (`HttpOnly Cookies` + `CSRF` + تقييد الدخول `10/minute` بدعم `Redis`/`memory://`) وصلاحيات الأدوار (`RBAC`).
-  - إدارة 5 أنواع من الحجوزات الفردية والجماعية (`batch` و`transport-batch`) بروابط فريدة `PREFIX-XXXX`، والاسم الثلاثي واللقب وفئات الطيران ومكتب الجوازات.
+  - نظام المصادقة (`HttpOnly Cookies` + `CSRF` + تقييد الدخول `10/minute` بدعم `Redis`/`memory://`) وصلاحيات الأدوار (`RBAC`) وفحص الدخان الإنتاجي الكامل لـ Docker Compose (`docker-smoke`).
+  - إدارة 5 أنواع من الحجوزات الفردية والجماعية (`batch` و`transport-batch`) بروابط فريدة `PREFIX-XXXX`، مع الطباعة الحرارية الموحدة بمقاس `210×73` مم والطباعة الدفعية `GET /api/bookings/print-batch`.
   - معمارية القيد المزدوج متعددة العملات (`YER`/`SAR`/`USD`)، فصل الصندوق (`1101`) عن البنوك (`1102`)، الرصيد الدائن، قفل الفترة المحاسبية، 9 تقارير، والنسخ الاحتياطي المزدوج، وإصلاح جمع العملات في `/finance`.
   - إدارة الورديات النقدية متعددة العملات (`SH-XXXX`)، تنبيهات السفر 48 ساعة مع روابط واتساب، وسندات القبض/الصرف المتعددة التخصيصات باشتقاق سعر الصرف من الخادم.
 
@@ -384,11 +384,25 @@
   - إنشاء [test_stage7_a.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_a.py) (7 دوال اختبار تغطي البنود 1–8 عبر HTTP و`seed_initial_data`) وإضافة فحوصات 1 و2 و8 على PostgreSQL داخل [test_stage6_c_postgres.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage6_c_postgres.py)، مع تحديث رأس Alembic المقبول (`b4c5d6e7f8a9`) في `test_stage4_and_5a1_suite.py` و`test_stage5_a3.py` و`test_stage5_a4.py`.
   - اجتياز `pytest tests -v` (**32 passed, 1 skipped**) و`py_compile` (59 ملفاً) و`npx tsc --noEmit`.
 
-## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-A)
-- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A`, `Stage 4-B`, `Stage 4-C`, `Stage 4-D`, `Stage 5-A1`, `Stage 5-A2`, `Stage 5-A3`, `Stage 5-A4`, `Stage 5-A5`, `Stage 5-B`, `Stage 5-B2`, `Stage 5-B3`, `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`.
+## Stage 7-B Completed: Docker Smoke CI & 210×73mm Thermal Batch Printing (المرحلة 7-B — 2026-12-03)
+- **فحص دخان Docker الآلي وCI** ([docker_smoke.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/scripts/docker_smoke.py) و[ci.yml](file:///c:/Users/Mohammed/Desktop/my-system/.github/workflows/ci.yml)):
+  - إنشاء سكربت [docker_smoke.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/scripts/docker_smoke.py) بالمكتبة القياسية فقط (`urllib` و`http.cookiejar`) للتحقق من `/api/health` (200)، وصفحة `/` عبر Nginx (`id="root"`), ورفض الدخول الخاطئ (401)، ودخول المدير الأول بصيغة JSON (`200` + `access_token` + `csrf_token`)، و`/api/auth/me` بالكوكيز (`200`) وبدون كوكيز (`401/403`).
+  - إضافة وظيفة `docker-smoke` (`runs-on: ubuntu-latest`, `timeout-minutes: 30`) إلى [ci.yml](file:///c:/Users/Mohammed/Desktop/my-system/.github/workflows/ci.yml) دون تعديل الوظائف الثلاث السابقة: المرحلة (1) بناء وتشغيل المكدس الرباعي عبر `docker compose` وتشغيل `docker_smoke.py` مع فحص أمني تحذيري (`continue-on-error: true`) للصور الفعلية عبر `aquasecurity/trivy-action@v0.36.0`؛ والمرحلة (2) التحقق من رفض إقلاع `arp_backend` عند غياب `INITIAL_ADMIN_*` في وضع الإنتاج مع ظهور رسالة `لا يوجد مدير في وضع الإنتاج` في السجلات.
+- **الطباعة الحرارية بمقاس 210×73 مم والطباعة الدفعية** ([print_service.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/services/print_service.py), [bookings.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/bookings.py), [BookingPrintModal.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/components/booking/BookingPrintModal.tsx)):
+  - ترقية مقاس الصفحة الحرارية في `print_service.py` إلى `@page {{ size: 210mm 73mm; margin: 0; }}` مع ارتفاع فعلي للتذكرة `72.5mm` وفاصل `.ticket + .ticket {{ break-before: page; page-break-before: always; }}` بين التذاكر فقط، وتنسيقات مخصصة لـ `@media screen` مقابل `@media print`، وإضافة `text-align: right;` إلى `.policy-box`، واستخراج الدوال `build_ticket_css` و`build_ticket_fragment` و`generate_batch_html` و`generate_batch_pdf` مع إبقاء وضع `A4` وتهريب HTML و`SafeHtml` كما هي.
+  - إضافة المسار المحمي `GET /api/bookings/print-batch` قبل `@router.get("/{id}")` في `bookings.py` (يقبل `ids` مفصولة بفاصلة بحد أقصى 50 معرّفاً دون تكرار، ويفرض صلاحية الموظف على حجوزاته فقط، مع `mode=thermal|a4` و`format=html|pdf`).
+  - تحديث `BookingPrintModal.tsx` لجلب الدفعة كاملة بطلب واحد عبر `/bookings/print-batch`، وإزالة التنقل الفردي (`activeIndex`)، والمعاينة داخل `iframe` واحد (`w-[830px] min-w-[830px]` في الوضع الحراري)، والطباعة المباشرة عبر `iframeRef.current.contentWindow.print()`، وتوجيه زر `حفظ PDF` إلى `/api/bookings/print-batch?...&format=pdf`.
+- **الاختبارات والفحص البصري**:
+  - إضافة `pypdf>=4.0.0` إلى [requirements-dev.txt](file:///c:/Users/Mohammed/Desktop/my-system/backend/requirements-dev.txt) فقط (لاستخراج النصوص في اختبار منع القصّ الصامت) دون تعديل `backend/Dockerfile` أو `backend/requirements.txt`.
+  - إنشاء [test_stage7_b.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_b.py) لتغطية البنود 1–9 عبر HTTP و`WeasyPrint` و`pypdf` بدون أي `skip`، وتحديث مقاس الصفحة المتوقع إلى `210mm 73mm` في [test_stage5_b.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage5_b.py) و[test_stage5_b4.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage5_b4.py).
+  - اجتياز `pytest -v` (**33 passed, 1 skipped** حيث المتخطى الوحيد `test_stage6_c_postgres.py` عند غياب `DATABASE_URL`) داخل حاوية Docker Linux (`my-system-backend:latest`)، واجتياز الفحص البصري للصور المصيّرة للتذاكر الخمس (`1786×621` بنسبة `2.876`)، واجتياز `npx tsc --noEmit` و`vite build` في الواجهة الأمامية.
+
+## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-B)
+- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`.
 - **بوابات التحقق الآلي والتوثيق**:
-  - اجتياز حزمة `pytest tests -v` (**32 passed, 1 skipped** محلياً على SQLite + متابعة `postgres-verification` على CI لـ `Stage 7-A`).
-  - تطبيق ترحيل Alembic `b4c5d6e7f8a9 (head)` على قاعدة التطوير، وخلو جميع الملفات المعدلة والجديدة من علامة `UTF-8 BOM`، واجتياز `py_compile` و`npx tsc --noEmit`.
+  - اجتياز حزمة `pytest -v` (**33 passed, 1 skipped** داخل حاوية Docker Linux مع تفعيل `WeasyPrint` + `pypdf`) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
+  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`؛ وتبقى تجربة الطابعة الحرارية الفعلية بمقاس `210×73` مم خطوةً يدويةً للمالك قبل الإطلاق.
+
 
 
 

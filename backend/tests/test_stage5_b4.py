@@ -201,7 +201,7 @@ async def _run_5b4_tests():
             )
         ).scalar_one()
         html = generate_voucher_html(full_b1, settings, mode="thermal")
-        assert "size: 80mm 60mm;" in html
+        assert "size: 210mm 73mm;" in html
         assert "border: none;" in html
         assert "table-layout: fixed;" in html
 

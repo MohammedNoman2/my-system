@@ -73,3 +73,121 @@ jobs:
         run: |
           npm ci
           npm run build
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate secure test .env (Phase 1)
+        run: |
+          PG_PASS=$(openssl rand -hex 32)
+          SEC_KEY=$(openssl rand -hex 32)
+          CSRF_KEY=$(openssl rand -hex 32)
+          RST_KEY=$(openssl rand -hex 32)
+          ADM_PASS=$(openssl rand -hex 16)
+          echo "::add-mask::$PG_PASS"
+          echo "::add-mask::$SEC_KEY"
+          echo "::add-mask::$CSRF_KEY"
+          echo "::add-mask::$RST_KEY"
+          echo "::add-mask::$ADM_PASS"
+          {
+            echo "POSTGRES_USER=arp_user"
+            echo "POSTGRES_PASSWORD=$PG_PASS"
+            echo "POSTGRES_DB=arp_db"
+            echo "SECRET_KEY=$SEC_KEY"
+            echo "CSRF_SECRET_KEY=$CSRF_KEY"
+            echo "PASSWORD_RESET_SECRET=$RST_KEY"
+            echo "FRONTEND_URL=http://127.0.0.1"
+            echo "COOKIE_SECURE=false"
+            echo "INITIAL_ADMIN_USERNAME=smoke_admin"
+            echo "INITIAL_ADMIN_PASSWORD=$ADM_PASS"
+          } > .env
+
+      - name: Phase 1 - Build, start & smoke-test production containers
+        run: |
+          docker compose up -d --build
+          ADM_PASS=$(grep '^INITIAL_ADMIN_PASSWORD=' .env | cut -d= -f2-)
+          python3 backend/scripts/docker_smoke.py --base-url http://127.0.0.1 --admin-user smoke_admin --admin-password "$ADM_PASS"
+
+      - name: Resolve built Docker image names
+        id: images
+        if: success()
+        run: |
+          BACKEND_IMG=$(docker compose images backend --format json | python3 -c "import sys, json; data=json.load(sys.stdin); row=data[0] if isinstance(data, list) else data; print(f\"{row['Repository']}:{row['Tag']}\")")
+          FRONTEND_IMG=$(docker compose images frontend --format json | python3 -c "import sys, json; data=json.load(sys.stdin); row=data[0] if isinstance(data, list) else data; print(f\"{row['Repository']}:{row['Tag']}\")")
+          echo "backend=$BACKEND_IMG" >> "$GITHUB_OUTPUT"
+          echo "frontend=$FRONTEND_IMG" >> "$GITHUB_OUTPUT"
+
+      - name: Trivy vulnerability scan - backend (warning only)
+        if: success()
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.backend }}
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Trivy vulnerability scan - frontend (warning only)
+        if: success()
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.frontend }}
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Phase 2 - Verify startup fails without initial admin in production
+        run: |
+          docker compose down -v
+          PG_PASS=$(openssl rand -hex 32)
+          SEC_KEY=$(openssl rand -hex 32)
+          CSRF_KEY=$(openssl rand -hex 32)
+          RST_KEY=$(openssl rand -hex 32)
+          echo "::add-mask::$PG_PASS"
+          echo "::add-mask::$SEC_KEY"
+          echo "::add-mask::$CSRF_KEY"
+          echo "::add-mask::$RST_KEY"
+          {
+            echo "POSTGRES_USER=arp_user"
+            echo "POSTGRES_PASSWORD=$PG_PASS"
+            echo "POSTGRES_DB=arp_db"
+            echo "SECRET_KEY=$SEC_KEY"
+            echo "CSRF_SECRET_KEY=$CSRF_KEY"
+            echo "PASSWORD_RESET_SECRET=$RST_KEY"
+            echo "FRONTEND_URL=http://127.0.0.1"
+            echo "COOKIE_SECURE=false"
+          } > .env
+          docker compose up -d --build backend postgres redis
+          exited=0
+          for i in $(seq 1 45); do
+            STATUS=$(docker inspect --format '{{.State.Status}}' arp_backend 2>/dev/null || echo "missing")
+            if [ "$STATUS" = "exited" ]; then
+              exited=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$exited" -ne 1 ]; then
+            echo "فشل: حاوية arp_backend لم تتوقف رغم غياب المدير الأول!"
+            docker compose ps
+            exit 1
+          fi
+          if ! docker logs arp_backend 2>&1 | grep -q "لا يوجد مدير في وضع الإنتاج"; then
+            echo "فشل: سجل arp_backend لا يحتوي رسالة الخطأ المتوقعة!"
+            docker logs arp_backend 2>&1 || true
+            exit 1
+          fi
+          echo "نجاح المرحلة 2: رفض الإقلاع كما هو متوقع بدون مدير أول."
+
+      - name: Diagnostics and cleanup
+        if: always()
+        run: |
+          docker compose ps || true
+          docker compose logs --no-color --tail=200 || true
+          docker compose down -v || true
