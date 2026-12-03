@@ -167,7 +167,7 @@ jobs:
           exited=0
           for i in $(seq 1 45); do
             STATUS=$(docker inspect --format '{{.State.Status}}' arp_backend 2>/dev/null || echo "missing")
-            if [ "$STATUS" = "exited" ]; then
+            if [ "$STATUS" = "exited" ] || [ "$STATUS" = "restarting" ]; then
               exited=1
               break
             fi
