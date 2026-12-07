@@ -74,14 +74,14 @@ def build_cell_html(label: str, value: Any, bold_value: bool = True, is_thermal:
     safe_label = _esc(label)
     safe_val = _esc(raw_val)
     weight_class = "font-bold" if bold_value else "font-normal"
-    cell_pad = "2.5px 5px" if is_thermal else "6px 8px"
-    cell_fs = "9.5px" if is_thermal else "13px"
-    label_fs = "8px" if is_thermal else "11px"
-    label_ml = "4px" if is_thermal else "6px"
+    cell_pad = "0.4mm 1.2mm" if is_thermal else "2.2mm 3mm"
+    cell_fs = "9.5pt" if is_thermal else "12pt"
+    label_fs = "7.5pt" if is_thermal else "9.5pt"
+    label_ml = "3px" if is_thermal else "5px"
     return f"""
-    <td style="border: {'0.8px' if is_thermal else '1px'} solid #1f2937; padding: {cell_pad}; vertical-align: middle; text-align: right; font-size: {cell_fs}; line-height: {'1.2' if is_thermal else '1.35'};">
-        <span style="color: #4b5563; font-size: {label_fs}; display: inline-block; margin-left: {label_ml};">{safe_label}:</span>
-        <span class="{weight_class}" style="color: #111827; font-weight: {'bold' if bold_value else 'normal'};">{safe_val}</span>
+    <td style="border: {'0.75pt' if is_thermal else '1pt'} solid #1f2937; padding: {cell_pad}; vertical-align: middle; text-align: right; font-size: {cell_fs}; line-height: {'1.08' if is_thermal else '1.3'};">
+        <span style="color: #4b5563; font-size: {label_fs}; font-weight: normal; display: inline-block; margin-left: {label_ml};">{safe_label}:</span>
+        <span class="{weight_class}" style="color: #111827; font-size: {cell_fs}; font-weight: {'bold' if bold_value else 'normal'};">{safe_val}</span>
     </td>
     """
 
@@ -94,6 +94,7 @@ def build_field_table_html(rows: List[List[Dict[str, Any]]], is_thermal: bool = 
     Per strict instruction, we iterate reversed(row) when generating <td> tags
     so that under dir="rtl" the browser/WeasyPrint maps them visually correctly.
     """
+    row_height = "6.3mm" if is_thermal else "11mm"
     table_rows_html = []
     for row in rows:
         cells_html = []
@@ -102,11 +103,11 @@ def build_field_table_html(rows: List[List[Dict[str, Any]]], is_thermal: bool = 
             val = cell.get("value", "--")
             bold = cell.get("bold", True)
             cells_html.append(build_cell_html(label, val, bold, is_thermal=is_thermal))
-        row_str = f"<tr>{''.join(cells_html)}</tr>"
+        row_str = f'<tr style="height: {row_height};">{"".join(cells_html)}</tr>'
         table_rows_html.append(row_str)
 
-    tbl_margin = "3px 0" if is_thermal else "10px 0 12px 0"
-    tbl_border = "1px" if is_thermal else "1.5px"
+    tbl_margin = "0.6mm 0" if is_thermal else "3.5mm 0"
+    tbl_border = "0.9pt" if is_thermal else "1.2pt"
     return f"""
     <table style="width: 100%; border-collapse: collapse; margin: {tbl_margin}; border: {tbl_border} solid #1f2937; table-layout: fixed;">
         <tbody>
@@ -299,7 +300,7 @@ def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] 
             padding: 0;
             background: #ffffff;
             direction: rtl;
-            font-size: 10px;
+            font-size: 9.5pt;
             color: #111827;
         }}
         .ticket {{
@@ -307,13 +308,11 @@ def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] 
             width: 210mm;
             height: 72.5mm;
             overflow: hidden;
-            padding: 2.5mm 4mm;
+            padding: 0.6mm 3.5mm 0.6mm 3.5mm;
             background: #ffffff;
             break-inside: avoid;
             page-break-inside: avoid;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
+            display: block;
         }}
         .ticket + .ticket {{
             break-before: page;
@@ -346,14 +345,14 @@ def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] 
             flex-direction: row-reverse;
             justify-content: space-between;
             align-items: center;
-            gap: 8px;
-            border-bottom: 1.2px solid #111827;
-            padding-bottom: 3px;
-            margin-bottom: 3px;
+            gap: 3mm;
+            border-bottom: 1.2pt solid #111827;
+            padding-bottom: 0.9mm;
+            margin-bottom: 0.6mm;
         }}
         .logo-box {{
-            width: 72px;
-            height: 38px;
+            width: 30mm;
+            height: 15.2mm;
             border: none;
             display: flex;
             align-items: center;
@@ -366,69 +365,71 @@ def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] 
             flex-grow: 1;
         }}
         .center-title {{
-            font-size: 15px;
+            font-size: 15pt;
             font-weight: 900;
             margin: 0;
             color: #000000;
-            line-height: 1.15;
+            line-height: 1.08;
         }}
         .center-ref {{
-            font-size: 10px;
+            font-size: 11pt;
             font-weight: bold;
-            margin-top: 2px;
+            margin-top: 0.3mm;
             color: #374151;
             direction: ltr;
+            line-height: 1.08;
         }}
         .office-identity {{
             text-align: right;
-            max-width: 72mm;
+            max-width: 78mm;
         }}
         .office-name {{
-            font-size: 12px;
+            font-size: 14pt;
             font-weight: 900;
             color: #000000;
             margin: 0;
-            line-height: 1.15;
+            line-height: 1.05;
         }}
         .office-tagline {{
-            font-size: 8.5px;
+            font-size: 9pt;
             font-weight: 700;
             color: #374151;
-            margin: 1px 0;
-            line-height: 1.15;
+            margin: 0;
+            line-height: 1.05;
         }}
         .office-address {{
-            font-size: 7.5px;
+            font-size: 8pt;
             color: #4b5563;
             margin: 0;
-            line-height: 1.15;
+            line-height: 1.05;
         }}
         .office-phones {{
-            font-size: 7.5px;
+            font-size: 8pt;
             font-weight: bold;
             color: #1f2937;
             margin: 0;
             direction: ltr;
             text-align: right;
-            line-height: 1.15;
+            line-height: 1.05;
         }}
         .policy-box {{
-            font-size: 7.2px;
+            font-size: 6.5pt;
             color: #4b5563;
-            line-height: 1.2;
+            line-height: 1.12;
             text-align: right;
-            border-top: 1px solid #d1d5db;
-            padding-top: 2px;
-            margin-top: 2px;
+            border-top: 0.75pt solid #d1d5db;
+            padding-top: 0.5mm;
+            margin-top: 0.4mm;
         }}
         .footer {{
             text-align: center;
-            font-size: 8.5px;
+            font-size: 8pt;
             font-weight: bold;
             color: #111827;
-            margin-top: 2px;
-            padding-top: 2px;
-            border-top: 1px solid #111827;
+            margin-top: 0.5mm;
+            padding-top: 0.6mm;
+            border-top: 1pt solid #111827;
+            line-height: 1.1;
         }}
         """
 
@@ -447,14 +448,14 @@ def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] 
             padding: 0;
             background: #ffffff;
             direction: rtl;
-            font-size: 12px;
+            font-size: 12pt;
             color: #111827;
         }}
         .ticket, .voucher-container {{
             width: 277mm;
             max-width: 100%;
             margin: 0 auto;
-            padding: 14px;
+            padding: 3mm 4mm;
             background: #ffffff;
             break-inside: avoid;
             page-break-inside: avoid;
@@ -468,14 +469,14 @@ def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] 
             flex-direction: row-reverse;
             justify-content: space-between;
             align-items: center;
-            gap: 12px;
-            border-bottom: 2px solid #111827;
-            padding-bottom: 8px;
-            margin-bottom: 6px;
+            gap: 4mm;
+            border-bottom: 1.5pt solid #111827;
+            padding-bottom: 3mm;
+            margin-bottom: 2.5mm;
         }}
         .logo-box {{
-            width: 115px;
-            height: 70px;
+            width: 50mm;
+            height: 26mm;
             border: none;
             display: flex;
             align-items: center;
@@ -488,68 +489,69 @@ def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] 
             flex-grow: 1;
         }}
         .center-title {{
-            font-size: 22px;
+            font-size: 20pt;
             font-weight: 900;
             margin: 0;
             color: #000000;
-            line-height: 1.1;
+            line-height: 1.15;
         }}
         .center-ref {{
-            font-size: 15px;
+            font-size: 14pt;
             font-weight: bold;
-            margin-top: 4px;
+            margin-top: 1.5mm;
             color: #374151;
             direction: ltr;
         }}
         .office-identity {{
             text-align: right;
-            max-width: 260px;
+            max-width: 95mm;
         }}
         .office-name {{
-            font-size: 18px;
+            font-size: 18pt;
             font-weight: 900;
             color: #000000;
             margin: 0;
-            line-height: 1.1;
+            line-height: 1.15;
         }}
         .office-tagline {{
-            font-size: 12px;
+            font-size: 11.5pt;
             font-weight: 700;
             color: #374151;
-            margin: 2px 0;
-            line-height: 1.1;
+            margin: 0.8mm 0;
+            line-height: 1.15;
         }}
         .office-address {{
-            font-size: 10px;
+            font-size: 10pt;
             color: #4b5563;
             margin: 0;
-            line-height: 1.1;
+            line-height: 1.15;
         }}
         .office-phones {{
-            font-size: 10px;
+            font-size: 10pt;
             font-weight: bold;
             color: #1f2937;
             margin: 0;
             direction: ltr;
             text-align: right;
-            line-height: 1.1;
+            line-height: 1.15;
         }}
         .policy-box {{
-            font-size: 9px;
+            font-size: 8.5pt;
             color: #4b5563;
             line-height: 1.35;
-            border-top: 1px solid #d1d5db;
-            padding-top: 6px;
-            margin-top: 4px;
+            text-align: right;
+            border-top: 0.75pt solid #d1d5db;
+            padding-top: 2mm;
+            margin-top: 2mm;
         }}
         .footer {{
             text-align: center;
-            font-size: 11px;
+            font-size: 10pt;
             font-weight: bold;
             color: #111827;
-            margin-top: 8px;
-            padding-top: 4px;
-            border-top: 1.5px solid #111827;
+            margin-top: 3mm;
+            padding-top: 2mm;
+            border-top: 1.2pt solid #111827;
         }}
     """
 
@@ -566,11 +568,12 @@ def build_ticket_fragment(booking: Booking, office_settings: Settings, mode: str
     logo_src = getattr(office_settings, "logo_data", None) or (
         office_settings.logo_image_url if office_settings.logo_image_url and os.path.exists(office_settings.logo_image_url) else None
     )
-    logo_max_h = "36px" if is_thermal else "68px"
+    logo_h = "15.5mm" if is_thermal else "24.5mm"
+    logo_max_w = "30mm" if is_thermal else "48mm"
     if logo_src:
-        logo_content = f'<img src="{_esc(logo_src)}" style="max-width: 100%; max-height: {logo_max_h}; object-fit: contain; display: block;" />'
+        logo_content = f'<img src="{_esc(logo_src)}" style="max-width: {logo_max_w}; max-height: {logo_h}; height: {logo_h}; width: auto; object-fit: contain; display: block;" />'
     else:
-        logo_content = f'<div style="font-size: {"10px" if is_thermal else "14px"}; font-weight: bold; color: #111827; text-align: center;">{_esc(office_settings.office_name)}</div>'
+        logo_content = f'<div style="font-size: {"9.5pt" if is_thermal else "12pt"}; font-weight: bold; color: #111827; text-align: center;">{_esc(office_settings.office_name)}</div>'
 
     return f"""    <section class="ticket">
         <div class="header">
@@ -712,37 +715,41 @@ def generate_financial_voucher_html(
             {"label": "البيان والملاحظات", "value": notes, "bold": False},
         ],
     ]
-    table_html = build_field_table_html(rows)
+    is_thermal = (mode == "thermal")
+    table_html = build_field_table_html(rows, is_thermal=is_thermal)
 
+    alloc_pad = "0.5mm 1.2mm" if is_thermal else "1.8mm 2.5mm"
+    alloc_fs = "7.5pt" if is_thermal else "10pt"
+    alloc_title_fs = "7.5pt" if is_thermal else "10.5pt"
     alloc_html = ""
     if allocations:
         total_alloc_dec = sum((Decimal(str(a.get("allocated_amount") or 0)) for a in allocations), Decimal("0.00"))
         surplus_dec = (Decimal(str(voucher.amount or 0)) - total_alloc_dec).quantize(Decimal("0.01"))
         alloc_rows = "".join(
             f"<tr>"
-            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;font-weight:bold;'>{_esc(a.get('ticket_number') or ('#' + str(a.get('booking_id'))))}</td>"
-            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;'>{float(a.get('allocated_amount') or 0):,.2f} {_esc(curr)}</td>"
-            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;'>{_esc(a.get('exchange_rate'))}</td>"
-            f"<td style='border:1px solid #1f2937;padding:4px 6px;text-align:center;'>{float(a.get('allocated_in_booking_currency') or 0):,.2f} {_esc(a.get('target_currency'))}</td>"
+            f"<td style='border:0.75pt solid #1f2937;padding:{alloc_pad};text-align:center;font-weight:bold;'>{_esc(a.get('ticket_number') or ('#' + str(a.get('booking_id'))))}</td>"
+            f"<td style='border:0.75pt solid #1f2937;padding:{alloc_pad};text-align:center;'>{float(a.get('allocated_amount') or 0):,.2f} {_esc(curr)}</td>"
+            f"<td style='border:0.75pt solid #1f2937;padding:{alloc_pad};text-align:center;'>{_esc(a.get('exchange_rate'))}</td>"
+            f"<td style='border:0.75pt solid #1f2937;padding:{alloc_pad};text-align:center;'>{float(a.get('allocated_in_booking_currency') or 0):,.2f} {_esc(a.get('target_currency'))}</td>"
             f"</tr>"
             for a in allocations
         )
         surplus_note = ""
         if is_receipt and surplus_dec > Decimal("0.00"):
             surplus_note = (
-                f"<div style='margin-top:4px;font-size:11px;font-weight:bold;color:#065f46;'>"
+                f"<div style='margin-top:0.8mm;font-size:{alloc_fs};font-weight:bold;color:#065f46;'>"
                 f"فائض غير مخصص (مرحل كرصيد دائن للعميل): {surplus_dec:,.2f} {_esc(curr)}</div>"
             )
         alloc_html = f"""
-        <div style="margin-top:8px;margin-bottom:8px;">
-            <div style="font-size:11px;font-weight:bold;margin-bottom:4px;">تفاصيل تخصيص السداد على التذاكر:</div>
-            <table style="width:100%;border-collapse:collapse;font-size:11px;border:1px solid #1f2937;">
+        <div style="margin-top:{'0.5mm' if is_thermal else '3mm'};margin-bottom:{'0.4mm' if is_thermal else '2.5mm'};">
+            <div style="font-size:{alloc_title_fs};font-weight:bold;margin-bottom:{'0.3mm' if is_thermal else '1.5mm'};">تفاصيل تخصيص السداد على التذاكر:</div>
+            <table class="alloc-table" style="width:100%;border-collapse:collapse;font-size:{alloc_fs};border:0.75pt solid #1f2937;">
                 <thead>
                     <tr style="background:#f3f4f6;">
-                        <th style="border:1px solid #1f2937;padding:4px;">رقم التذكرة / الحجز</th>
-                        <th style="border:1px solid #1f2937;padding:4px;">المبلغ المخصص</th>
-                        <th style="border:1px solid #1f2937;padding:4px;">سعر الصرف</th>
-                        <th style="border:1px solid #1f2937;padding:4px;">المعادل بعملة التذكرة</th>
+                        <th style="border:0.75pt solid #1f2937;padding:{alloc_pad};">رقم التذكرة / الحجز</th>
+                        <th style="border:0.75pt solid #1f2937;padding:{alloc_pad};">المبلغ المخصص</th>
+                        <th style="border:0.75pt solid #1f2937;padding:{alloc_pad};">سعر الصرف</th>
+                        <th style="border:0.75pt solid #1f2937;padding:{alloc_pad};">المعادل بعملة التذكرة</th>
                     </tr>
                 </thead>
                 <tbody>{alloc_rows}</tbody>
@@ -754,14 +761,15 @@ def generate_financial_voucher_html(
     logo_src = getattr(office_settings, "logo_data", None) or (
         office_settings.logo_image_url if office_settings.logo_image_url and os.path.exists(office_settings.logo_image_url) else None
     )
+    logo_h = "15.5mm" if is_thermal else "24.5mm"
+    logo_max_w = "30mm" if is_thermal else "48mm"
     if logo_src:
-        logo_content = f'<img src="{_esc(logo_src)}" style="max-width: 100%; max-height: 75px; object-fit: contain;" />'
+        logo_content = f'<img src="{_esc(logo_src)}" style="max-width: {logo_max_w}; max-height: {logo_h}; height: {logo_h}; width: auto; object-fit: contain; display: block;" />'
     else:
-        logo_content = f'<div style="font-size: 14px; font-weight: bold; color: #111827; text-align: center;">{_esc(office_settings.office_name)}</div>'
+        logo_content = f'<div style="font-size: {"9.5pt" if is_thermal else "12pt"}; font-weight: bold; color: #111827; text-align: center;">{_esc(office_settings.office_name)}</div>'
 
-    is_thermal = (mode == "thermal")
-    container_width = "615px" if is_thermal else "280mm"
-    container_padding = "10px" if is_thermal else "20px"
+    container_width = "210mm" if is_thermal else "277mm"
+    container_padding = "1mm 3.5mm 0.8mm 3.5mm" if is_thermal else "3mm 4mm"
 
     return f"""<!DOCTYPE html>
 <html dir="rtl" lang="ar">
@@ -771,19 +779,19 @@ def generate_financial_voucher_html(
     <style>
         {_font_face_css()}
         @page {{
-            size: {'615px 420px' if is_thermal else 'A4 landscape'};
-            margin: {'4mm' if is_thermal else '10mm'};
+            size: {'210mm 73mm' if is_thermal else 'A4 landscape'};
+            margin: {'0' if is_thermal else '10mm'};
         }}
         * {{
             box-sizing: border-box;
             font-family: 'Cairo', 'Noto Sans Arabic', sans-serif;
         }}
-        body {{
+        html, body {{
             margin: 0;
             padding: 0;
             background: #ffffff;
             direction: rtl;
-            font-size: 12px;
+            font-size: {'9.5pt' if is_thermal else '12pt'};
             color: #111827;
         }}
         .voucher-container {{
@@ -793,34 +801,59 @@ def generate_financial_voucher_html(
             padding: {container_padding};
             background: #ffffff;
         }}
+        @media screen {{
+            body {{
+                background: {'#e5e7eb' if is_thermal else '#ffffff'};
+                padding: {'12px 0' if is_thermal else '0'};
+            }}
+            .voucher-container {{
+                box-shadow: {'0 2px 8px rgba(0, 0, 0, 0.12)' if is_thermal else 'none'};
+            }}
+        }}
+        @media print {{
+            html, body {{
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }}
+            .voucher-container {{
+                margin: 0 !important;
+                box-shadow: none !important;
+            }}
+        }}
         .header {{
             display: flex;
             flex-direction: row-reverse;
             justify-content: space-between;
             align-items: center;
-            border-bottom: 2px solid #111827;
-            padding-bottom: 8px;
-            margin-bottom: 6px;
+            gap: {'3mm' if is_thermal else '4mm'};
+            border-bottom: {'1.2pt' if is_thermal else '1.5pt'} solid #111827;
+            padding-bottom: {'0.6mm' if is_thermal else '3mm'};
+            margin-bottom: {'0.3mm' if is_thermal else '2.5mm'};
         }}
         .logo-box {{
-            width: 110px;
-            height: 75px;
-            border: 1.5px solid #374151;
+            width: {'30mm' if is_thermal else '50mm'};
+            height: {'15.2mm' if is_thermal else '26mm'};
+            border: none;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 4px;
+            padding: 0;
+            flex-shrink: 0;
         }}
         .center-info {{ text-align: center; flex-grow: 1; }}
-        .center-title {{ font-size: 22px; font-weight: 900; margin: 0; color: #000000; }}
-        .center-ref {{ font-size: 15px; font-weight: bold; margin-top: 4px; color: #374151; direction: ltr; }}
-        .office-identity {{ text-align: right; max-width: 260px; }}
-        .office-name {{ font-size: 18px; font-weight: 900; color: #000000; margin: 0; }}
-        .office-tagline {{ font-size: 12px; font-weight: 700; color: #374151; margin: 2px 0; }}
-        .office-address {{ font-size: 10px; color: #4b5563; margin: 1px 0; }}
-        .office-phones {{ font-size: 10px; font-weight: bold; color: #1f2937; margin: 1px 0; direction: ltr; text-align: right; }}
-        .signatures {{ display: flex; justify-content: space-around; margin-top: 16px; padding-top: 8px; font-size: 11px; font-weight: bold; }}
-        .footer {{ text-align: center; font-size: 11px; font-weight: bold; color: #111827; margin-top: 10px; padding-top: 4px; border-top: 1.5px solid #111827; }}
+        .center-title {{ font-size: {'15pt' if is_thermal else '20pt'}; font-weight: 900; margin: 0; color: #000000; line-height: 1.08; }}
+        .center-ref {{ font-size: {'11pt' if is_thermal else '14pt'}; font-weight: bold; margin-top: {'0.3mm' if is_thermal else '1.5mm'}; color: #374151; direction: ltr; line-height: 1.08; }}
+        .office-identity {{ text-align: right; max-width: {'78mm' if is_thermal else '95mm'}; }}
+        .office-name {{ font-size: {'14pt' if is_thermal else '18pt'}; font-weight: 900; color: #000000; margin: 0; line-height: 1.05; }}
+        .office-tagline {{ font-size: {'9pt' if is_thermal else '11.5pt'}; font-weight: 700; color: #374151; margin: {'0' if is_thermal else '0.8mm 0'}; line-height: 1.05; }}
+        .office-address {{ font-size: {'8pt' if is_thermal else '10pt'}; color: #4b5563; margin: 0; line-height: 1.05; }}
+        .office-phones {{ font-size: {'8pt' if is_thermal else '10pt'}; font-weight: bold; color: #1f2937; margin: 0; direction: ltr; text-align: right; line-height: 1.05; }}
+        .alloc-table thead {{ display: table-header-group; }}
+        .alloc-table tr {{ break-inside: avoid; page-break-inside: avoid; }}
+        .voucher-end {{ break-inside: avoid; page-break-inside: avoid; }}
+        .signatures {{ display: flex; justify-content: space-around; margin-top: {'0.8mm' if is_thermal else '4mm'}; padding-top: {'0.4mm' if is_thermal else '2mm'}; font-size: {'7.5pt' if is_thermal else '10pt'}; font-weight: bold; line-height: 1.1; }}
+        .footer {{ text-align: center; font-size: {'8pt' if is_thermal else '10pt'}; font-weight: bold; color: #111827; margin-top: {'0.6mm' if is_thermal else '2.5mm'}; padding-top: {'0.4mm' if is_thermal else '1.8mm'}; border-top: {'1pt' if is_thermal else '1.2pt'} solid #111827; line-height: 1.1; }}
     </style>
 </head>
 <body onload="window.print()">
@@ -840,12 +873,14 @@ def generate_financial_voucher_html(
         </div>
         {table_html}
         {alloc_html}
-        <div class="signatures">
-            <div>توقيع المستلم: ........................</div>
-            <div>أمين الصندوق / المحاسب: {_esc(issued_by_name)}</div>
-            <div>الختم الرسمي</div>
+        <div class="voucher-end">
+            <div class="signatures">
+                <div>توقيع المستلم: ........................</div>
+                <div>أمين الصندوق / المحاسب: {_esc(issued_by_name)}</div>
+                <div>الختم الرسمي</div>
+            </div>
+            <div class="footer">{_esc(office_settings.footer_text)}</div>
         </div>
-        <div class="footer">{_esc(office_settings.footer_text)}</div>
     </div>
 </body>
 </html>

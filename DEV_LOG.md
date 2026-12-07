@@ -1,9 +1,9 @@
 # DEV_LOG (الخريطة المعمارية ونقطة التوقف للمهندسين)
 
-## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-B)
+## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-B2)
 - **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (10 ترحيلات حتى `b4c5d6e7f8a9 (head)`) لترقية القواعد القائمة.
 - **حالة التحقق والإطلاق**:
-  - اجتياز **33/33 اختباراً نشطاً** داخل حاوية Docker Linux (`33 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL عند غياب `DATABASE_URL`) متضمنة اختبار المرحلة `7-B` (`WeasyPrint` + `pypdf`) بدون أي تخطٍ، والفحص البصري للتذاكر الحرارية الخمس بمقاس `210×73` مم، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
+  - اجتياز **36/36 اختباراً نشطاً** داخل حاوية Docker Linux (`36 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL عند غياب `DATABASE_URL`) متضمنة اختبارات المرحلة `7-B` و`7-B2` (`WeasyPrint` + `pypdf` مع `visitor_text`) بدون أي تخطٍ، والفحص البصري للتذاكر الخمس ووضع `A4` وسندات القبض والدفع، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
   - اجتياز الاختبار الحي الشامل عبر متصفح Chrome بنسبة 100% والموثق في [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) مع السجل التاريخي الكامل للمراحل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md).
 - **الوظائف المنجزة 100%**:
   - نظام المصادقة (`HttpOnly Cookies` + `CSRF` + تقييد الدخول `10/minute` بدعم `Redis`/`memory://`) وصلاحيات الأدوار (`RBAC`) وفحص الدخان الإنتاجي الكامل لـ Docker Compose (`docker-smoke`).
@@ -397,11 +397,24 @@
   - إنشاء [test_stage7_b.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_b.py) لتغطية البنود 1–9 عبر HTTP و`WeasyPrint` و`pypdf` بدون أي `skip`، وتحديث مقاس الصفحة المتوقع إلى `210mm 73mm` في [test_stage5_b.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage5_b.py) و[test_stage5_b4.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage5_b4.py).
   - اجتياز `pytest -v` (**33 passed, 1 skipped** حيث المتخطى الوحيد `test_stage6_c_postgres.py` عند غياب `DATABASE_URL`) داخل حاوية Docker Linux (`my-system-backend:latest`)، واجتياز الفحص البصري للصور المصيّرة للتذاكر الخمس (`1786×621` بنسبة `2.876`)، واجتياز `npx tsc --noEmit` و`vite build` في الواجهة الأمامية.
 
-## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-B)
-- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`.
+## Stage 7-B2 Completed: Larger Fonts & Logo + 210×73mm Financial Vouchers (المرحلة 7-B2 — 2026-12-08)
+- **إعادة تحجيم تذاكر الحجز الحرارية (`210×73` مم)** ([print_service.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/services/print_service.py)):
+  - إزالة `display: flex; flex-direction: column;` عن `.ticket` واعتماد التدفق الكتلي العادي بمقادير ثابتة بالمليمتر داخل `72.5mm` لمنع تراكب العناصر في `WeasyPrint` وملء المساحة الرأسية دون فراغ سفلي مهدر.
+  - تكبير الشعار (`15.5mm` ارتفاعاً، `max-width: 30mm`) واسم المكتب (`14pt` عريض) والشعار الفرعي (`9pt`) والعنوان والهواتف (`8pt`) وعنوان التذكرة (`15pt` عريض) ورقم التذكرة (`11pt`) وقيم الجدول (`9.5pt` عريض) والتسميات (`7.5pt`) والسياسات (`6.5pt`) والتذييل (`8pt`) مع ارتفاع صف `6.3mm` كحد أدنى.
+- **تكبير وضع `A4` الأفقي**:
+  - رفع مقاسات `A4` بنحو 1.5–1.7×: الشعار `24.5mm`، اسم المكتب `18pt`، العنوان `20pt`، رقم التذكرة `14pt`، قيم الجدول `12pt` عريض، التسميات `9.5pt`، السياسات `8.5pt`، التذييل `10pt`، وارتفاع الصف `11mm`.
+- **اعتماد مقاس `210×73` مم لسندات القبض والدفع (`generate_financial_voucher_html`)**:
+  - استبدال المقاس القديم `615px 420px` بهامش `4mm` بمقاس `210mm 73mm; margin: 0` في الوضع الحراري وتمرير `is_thermal=is_thermal` إلى `build_field_table_html`، مع دعم التدفق متعدد الصفحات للتخصيصات الكثيرة عبر `thead { display: table-header-group }`, `break-inside: avoid` على الصفوف و`.voucher-end`، وبقاء حالات `0` و`1` تخصيص في صفحة واحدة `210×73` مم.
+- **الاختبارات والفحص البصري**:
+  - إنشاء [test_stage7_b2.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_b2.py) باستخدام `WeasyPrint` و`pypdf` (`visitor_text`) للتحقق من المقاسات، وأحجام الخطوط الفعلية، وامتلاء المساحة الرأسية، وتدفق السندات المالية بـ `0` و`1` و`8` تخصيصات و`A4`.
+  - اجتياز `pytest -v` داخل Docker (**36 passed, 1 skipped**)، والفحص البصري لـ 10 صور (5 تذاكر حرارية + تذكرة A4 + سند قبض بتخصيص واحد + صفحتا سند قبض بـ 8 تخصيصات + سند صرف).
+
+## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-B2)
+- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`, `Stage 7-B2`.
 - **بوابات التحقق الآلي والتوثيق**:
-  - اجتياز حزمة `pytest -v` (**33 passed, 1 skipped** داخل حاوية Docker Linux مع تفعيل `WeasyPrint` + `pypdf`) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
-  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`؛ وتبقى تجربة الطابعة الحرارية الفعلية بمقاس `210×73` مم خطوةً يدويةً للمالك قبل الإطلاق.
+  - اجتياز حزمة `pytest -v` (**36 passed, 1 skipped** داخل حاوية Docker Linux مع تفعيل `WeasyPrint` + `pypdf`) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
+  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`؛ وتبقى تجربة الطابعة الحرارية الفعلية بتذكرة واحدة ثم 5 تذاكر وسند قبض واحد خطوةً يدويةً للمالك قبل الإطلاق.
+
 
 
 

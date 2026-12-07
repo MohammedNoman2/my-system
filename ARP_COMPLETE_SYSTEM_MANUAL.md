@@ -1,7 +1,7 @@
-# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.2 — ما بعد إتمام Stage 7-B)
+# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.3 — ما بعد إتمام Stage 7-B2)
 
-- **آخر تحديث:** `2026-12-03`
-- **الإصدار المرجعي الحالي:** `v4.2 Release-Hardened (Post Stage 7-B)`
+- **آخر تحديث:** `2026-12-08`
+- **الإصدار المرجعي الحالي:** `v4.3 Print-Calibrated (Post Stage 7-B2)`
 - **وثائق السجل والقبول المرتبطة:** [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) | [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) | [DEV_LOG.md](file:///c:/Users/Mohammed/Desktop/my-system/DEV_LOG.md)
 
 ## Advanced Reservation Platform — منصة الحجوزات المتقدمة (عالم النقل)
@@ -33,7 +33,7 @@
   * فحص المرفوعات: فحص الحجم الأقصى (`2MB`) والتوقيع الثنائي الفعلي (`Magic Bytes`) لصور الشعار (`PNG/JPEG/WEBP`) وحظر ملفات `SVG` لمنع ثغرات `Stored XSS`، مع عزل مسار الرفع عبر `STATIC_UPLOADS_DIR`.
 
 * **المطبوعات والتقارير والـ OCR:**
-  * الطباعة وتوليد PDF: `WeasyPrint >= 61.0` مع خطوط `Cairo-Regular.ttf` و`Cairo-Bold.ttf` المحلية، وفحص توفر `WEASYPRINT_AVAILABLE` لتفعيل الحفظ القياسي عبر المتصفح (`Save as PDF`) تلقائياً عند غياب مكتبات النظام، مع دعم تنسيق التذكرة الحرارية الأفقية **`210mm × 73mm`** (ارتفاع التذكرة `72.5mm` مع فاصل `.ticket + .ticket` بين التذاكر فقط) والطباعة الدفعية (`print-batch`) مع الشعار بدون إطار مزدوج. وتُستخدم مكتبة `pypdf >= 4.0.0` في حزمة التطوير (`backend/requirements-dev.txt`) لاختبارات استخراج النص ومنع القصّ الصامت دون إضافتها لمتطلبات الإنتاج.
+  * الطباعة وتوليد PDF: `WeasyPrint >= 61.0` مع خطوط `Cairo-Regular.ttf` و`Cairo-Bold.ttf` المحلية، وفحص توفر `WEASYPRINT_AVAILABLE` لتفعيل الحفظ القياسي عبر المتصفح (`Save as PDF`) تلقائياً عند غياب مكتبات النظام، مع اعتماد مقاس **`210mm × 73mm`** (بهامش `0`) لكلٍّ من تذاكر الحجز الخمس وسندات القبض والصرف المالية في الوضع الحراري: الشعار بارتفاع `15.5mm` (بدون إطار مزدوج)، اسم المكتب `14pt` عريض، العنوان `15pt` عريض، قيم الجدول `9.5pt` عريض، التسميات `7.5pt`، السياسات `6.5pt`، التذييل `8pt`، مع تدفق التخصيصات المتعددة في السندات عبر `thead { display: table-header-group }`. وفي وضع `A4 landscape` (هامش `10mm`) يُعتمد الشعار `24.5mm`، العنوان `20pt`، قيم الجدول `12pt` عريض، والتذييل `10pt`. وتُستخدم مكتبة `pypdf >= 4.0.0` في حزمة التطوير (`backend/requirements-dev.txt`) لاختبارات التحقق من الأحجام ومنع القصّ الصامت دون إضافتها لمتطلبات الإنتاج.
   * تصدير الجداول: `openpyxl >= 3.1.2` مع فصل مجاميع العملات والمعادل بالريال اليمني.
   * القراءة الضوئية للوثائق: `pytesseract >= 0.3.10` + `Pillow` مع الكشف التلقائي عن مسار التثبيت على Windows، ودعم MRZ (`P<...`)، وقصر استخراج الـ OCR على رقم الوثيقة وتاريخ الميلاد ومحل الميلاد لإلزام إدخال الاسم الثلاثي واللقب يدوياً بدقة.
 
@@ -193,14 +193,15 @@
 11. **`Stage 6-B` (`1825bf1`)**: إصلاح جمع العملات في بطاقات الملخص المالي بصفحة `/finance` عبر التفصيل لكل عملة والمعادل الحي بالريال اليمني.
 12. **`Stage 6-C` (`bcb126c`, `e10c652`)**: إصلاح صياغة الترحيل `0dbfa8a9c1fc` لدعم PostgreSQL، وإضافة اختبار التحقق الشامل على PostgreSQL 16 (`test_stage6_c_postgres.py`) وربطه بوظيفة `postgres-verification` في CI.
 13. **`Stage 7-A` (`912bdf3`) (الأمان وسلامة المال)**: فحص ملكية الحجز ومنع التكرار والأقفال في `receipt-voucher/v2`، فحص رصيد الصندوق `1101-*` في الاسترداد وإلغاء السند، منع المستخدمين الافتراضيين في الإنتاج، تهريب HTML في الطباعة والتصدير، الكوكيز الآمنة عبر `COOKIE_SECURE`، والتحقق من أسعار الصرف مع سجل `ExchangeRateHistory` (`b4c5d6e7f8a9`).
-14. **`Stage 7-B` (اختبار Docker الآلي + الطباعة الحرارية 210×73 مم)**: إنشاء سكربت فحص الدخان `backend/scripts/docker_smoke.py` وإضافة وظيفة `docker-smoke` في `.github/workflows/ci.yml` (تشغيل Docker Compose وفحص Trivy تحذيري + التحقق من رفض الإقلاع عند غياب `INITIAL_ADMIN_*`)، وترقية الطباعة الحرارية إلى مقاس `210mm × 73mm` مع فاصل `.ticket + .ticket` وتنسيقات `@media screen`/`@media print` ومحاذاة مربع السياسات، وإضافة `GET /api/bookings/print-batch` وتحديث `BookingPrintModal.tsx` لطباعة المستند الموحد في `iframe` واحد، مع إضافة `pypdf` في `backend/requirements-dev.txt` لاختبارات `test_stage7_b.py` في Docker وCI.
+14. **`Stage 7-B` (`d272603`, `663d2ab`) (اختبار Docker الآلي + الطباعة الحرارية 210×73 مم)**: إنشاء سكربت فحص الدخان `backend/scripts/docker_smoke.py` وإضافة وظيفة `docker-smoke` في `.github/workflows/ci.yml` (تشغيل Docker Compose وفحص Trivy تحذيري + التحقق من رفض الإقلاع عند غياب `INITIAL_ADMIN_*`)، وترقية الطباعة الحرارية إلى مقاس `210mm × 73mm` مع فاصل `.ticket + .ticket` وتنسيقات `@media screen`/`@media print` ومحاذاة مربع السياسات، وإضافة `GET /api/bookings/print-batch` وتحديث `BookingPrintModal.tsx` لطباعة المستند الموحد في `iframe` واحد، مع إضافة `pypdf` في `backend/requirements-dev.txt` لاختبارات `test_stage7_b.py` في Docker وCI.
+15. **`Stage 7-B2` (تكبير الخط والشعار + سندات 210×73 مم)**: إعادة تحجيم تذاكر الحجز الحرارية (`210×73` مم، شعار `15.5mm`، قيم `9.5pt` عريض، عنوان `15pt`) وتكبير وضع `A4` (شعار `24.5mm`، قيم `12pt` عريض، عنوان `20pt`) وإزالة `flex` عن `.ticket` لمنع التداخل وملء المساحة الرأسية، وتحديث `generate_financial_voucher_html` لسندات القبض والصرف إلى مقاس `210×73` مم مع دعم تدفق التخصيصات متعددة الصفحات، والتحقق الآلي في `test_stage7_b2.py` والفحص البصري لـ 10 صور.
 
 ## 7. حالة الإصدار المعتمد للنظام (System Release Status)
 
-* **رقم الإصدار:** `v4.2 Release-Hardened (Post Stage 7-B)`
+* **رقم الإصدار:** `v4.3 Print-Calibrated (Post Stage 7-B2)`
 * **المسارات النشطة:** **69 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
 * **جاهزية قواعد البيانات:**
-  * **SQLite / Docker Linux:** اجتياز **33/33 اختباراً نشطاً** في `pytest -v` داخل حاوية Docker Linux (`33 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`) مع الفحص البصري للتذاكر الخمس بمقاس `210×73` مم.
+  * **SQLite / Docker Linux:** اجتياز **36/36 اختباراً نشطاً** في `pytest -v` داخل حاوية Docker Linux (`36 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`) مع الفحص البصري للتذاكر والسندات.
   * **PostgreSQL 16 (`asyncpg`):** اجتياز كامل وظيفة `postgres-verification` على `postgres:16-alpine` في GitHub Actions.
   * **فحص Docker الإنتاجي (`docker-smoke`):** وظيفة آلية في GitHub Actions للتحقق من مكدس `postgres + redis + backend + frontend (Nginx)` ورفض غياب `INITIAL_ADMIN_*` وفحص Trivy الأمني.
 * **الواجهة الأمامية:** مبنية ومختبرة بنجاح عبر `React 18` و`TypeScript` (`tsc --noEmit && vite build`) ومختبرة حياً عبر متصفح Chrome الحقيقي بدون أخطاء في Console أو استجابات `500/404` غير متوقعة.
