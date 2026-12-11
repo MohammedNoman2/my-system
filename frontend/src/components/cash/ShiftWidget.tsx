@@ -6,33 +6,13 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Clock, DollarSign, X, CheckCircle, AlertTriangle, Loader2 } from 'lucide-react';
 import api from '../../services/api';
 import { useUIStore } from '../../context/uiStore';
-
-interface CurrencyBalanceSummary {
-  starting: number;
-  total_in: number;
-  total_out: number;
-  current_system_balance: number;
-}
-
-interface ShiftInfo {
-  id: number;
-  shift_number: string;
-  opened_at: string;
-  starting_balance: number;
-  total_in: number;
-  total_out: number;
-  current_system_balance: number;
-  balances_by_currency?: {
-    YER: CurrencyBalanceSummary;
-    SAR: CurrencyBalanceSummary;
-    USD: CurrencyBalanceSummary;
-  };
-}
-
-interface ShiftState {
-  active: boolean;
-  shift: ShiftInfo | null;
-}
+import {
+  ActiveShiftInfo,
+  ActiveShiftState,
+  CurrencyBalanceSummary,
+  SHIFT_OPEN_MODAL_EVENT,
+  notifyShiftStatusChanged,
+} from '../../hooks/useActiveShift';
 
 const CURRENCIES: Array<{ code: 'YER' | 'SAR' | 'USD'; label: string; step: string }> = [
   { code: 'YER', label: 'ريال يمني (YER)', step: '100' },
@@ -42,7 +22,7 @@ const CURRENCIES: Array<{ code: 'YER' | 'SAR' | 'USD'; label: string; step: stri
 
 export function ShiftWidget() {
   const addToast = useUIStore((s) => s.addToast);
-  const [shiftState, setShiftState] = useState<ShiftState>({ active: false, shift: null });
+  const [shiftState, setShiftState] = useState<ActiveShiftState>({ active: false, shift: null });
   const [loading] = useState(false);
   const [showModal, setShowModal] = useState<'open' | 'close' | null>(null);
 
@@ -70,7 +50,12 @@ export function ShiftWidget() {
   useEffect(() => {
     fetchShiftStatus();
     const interval = setInterval(fetchShiftStatus, 180_000);
-    return () => clearInterval(interval);
+    const onOpenModal = () => setShowModal('open');
+    window.addEventListener(SHIFT_OPEN_MODAL_EVENT, onOpenModal);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener(SHIFT_OPEN_MODAL_EVENT, onOpenModal);
+    };
   }, [fetchShiftStatus]);
 
   const handleOpenShift = async () => {
@@ -84,6 +69,7 @@ export function ShiftWidget() {
       addToast(`تم فتح الوردية ${res.data.shift_number} بنجاح ✅`, 'success');
       setShowModal(null);
       await fetchShiftStatus();
+      notifyShiftStatusChanged();
     } catch (e: any) {
       addToast(e.response?.data?.detail || 'فشل فتح الوردية', 'error');
     } finally {
@@ -126,6 +112,7 @@ export function ShiftWidget() {
       setActualUsd('0');
       setCloseNotes('');
       await fetchShiftStatus();
+      notifyShiftStatusChanged();
     } catch (e: any) {
       addToast(e.response?.data?.detail || 'فشل إغلاق الوردية', 'error');
     } finally {
@@ -161,31 +148,46 @@ export function ShiftWidget() {
         {loading ? (
           <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
         ) : shiftState.active && shiftState.shift ? (
-          <button
-            onClick={() => {
-              setActualYer('');
-              setActualSar('0');
-              setActualUsd('0');
-              setShowModal('close');
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
-            title="إغلاق الوردية"
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[11px] font-bold text-emerald-700 hidden sm:inline">
-              {shiftState.shift.shift_number}
-            </span>
-            <Clock className="w-3.5 h-3.5 text-emerald-600" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {shiftState.shift.stale && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900"
+                title="هذه الوردية مفتوحة منذ يوم سابق، يُنصح بإغلاقها"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span className="hidden md:inline">هذه الوردية مفتوحة منذ يوم سابق، يُنصح بإغلاقها</span>
+                <span className="md:hidden">وردية قديمة</span>
+              </span>
+            )}
+            <button
+              onClick={() => {
+                setActualYer('');
+                setActualSar('0');
+                setActualUsd('0');
+                setShowModal('close');
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                shiftState.shift.stale
+                  ? 'bg-amber-50 border-amber-300 hover:bg-amber-100'
+                  : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
+              }`}
+              title="إغلاق الوردية"
+            >
+              <span className={`w-2 h-2 rounded-full animate-pulse ${shiftState.shift.stale ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+              <span className={`text-[11px] font-bold hidden sm:inline ${shiftState.shift.stale ? 'text-amber-800' : 'text-emerald-700'}`}>
+                {shiftState.shift.shift_number}
+              </span>
+              <Clock className={`w-3.5 h-3.5 ${shiftState.shift.stale ? 'text-amber-600' : 'text-emerald-600'}`} />
+            </button>
+          </div>
         ) : (
           <button
             onClick={() => setShowModal('open')}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 hover:bg-red-100 transition-colors cursor-pointer"
-            title="فتح وردية"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 transition-colors cursor-pointer shadow-sm"
+            title="لا توجد وردية مفتوحة — اضغط لفتح وردية"
           >
-            <span className="w-2 h-2 rounded-full bg-red-500" />
-            <span className="text-[11px] font-bold text-red-700 hidden sm:inline">لا وردية</span>
-            <DollarSign className="w-3.5 h-3.5 text-red-600" />
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+            <span className="text-[11px] font-bold text-amber-900">فتح وردية</span>
           </button>
         )}
       </div>
@@ -283,11 +285,20 @@ export function ShiftWidget() {
             </div>
 
             {/* Multi-Currency Summary Cards */}
+            {shiftState.shift.stale && (
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-900">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>هذه الوردية مفتوحة منذ يوم سابق، يُنصح بإغلاقها</span>
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
               {CURRENCIES.map(({ code }) => {
                 const summary = getCurrencySummary(code);
+                const expectedCash = summary.expected_cash ?? summary.current_system_balance;
+                const refundsOut = summary.refunds_out ?? 0;
+                const mainBoxFunding = summary.main_box_funding ?? 0;
                 const actualVal = parseFloat(actualMap[code] || '0');
-                const diff = actualVal - summary.current_system_balance;
+                const diff = actualVal - expectedCash;
                 const hasActual = actualMap[code] !== '';
                 return (
                   <div key={code} className="border border-slate-200 rounded-xl p-3 bg-slate-50/70">
@@ -304,9 +315,19 @@ export function ShiftWidget() {
                         <span>منصرف نقداً:</span>
                         <span className="font-semibold text-rose-700">-{summary.total_out.toLocaleString()}</span>
                       </div>
+                      <div className="flex justify-between">
+                        <span>المستردات المدفوعة:</span>
+                        <span className="font-semibold text-amber-700">{refundsOut.toLocaleString()}</span>
+                      </div>
+                      {mainBoxFunding > 0 && (
+                        <div className="flex justify-between text-indigo-700 font-semibold">
+                          <span>تمويل من الصندوق الرئيسي:</span>
+                          <span>{mainBoxFunding.toLocaleString()}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between border-t border-slate-200 pt-1">
-                        <span className="font-bold text-slate-800">الرصيد الدفتري:</span>
-                        <span className="font-bold text-blue-700">{summary.current_system_balance.toLocaleString()}</span>
+                        <span className="font-bold text-slate-800">الرصيد المتوقع في الدرج:</span>
+                        <span className="font-bold text-blue-700">{expectedCash.toLocaleString()}</span>
                       </div>
                     </div>
                     {hasActual && (

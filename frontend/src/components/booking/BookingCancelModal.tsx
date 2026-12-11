@@ -6,6 +6,8 @@ import { Modal } from '../common/Modal';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
+import { useActiveShift } from '../../hooks/useActiveShift';
+import { ShiftRequiredBanner } from '../cash/ShiftRequiredBanner';
 
 interface BookingCancelModalProps {
   booking: {
@@ -32,6 +34,7 @@ export function BookingCancelModal({
   const [referenceNumber, setReferenceNumber] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const addToast = useUIStore((state) => state.addToast);
+  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
 
   const creditApplied = Number(booking?.credit_applied || 0);
   const cashPaid = Math.max(
@@ -88,6 +91,7 @@ export function BookingCancelModal({
       size="md"
     >
       <form onSubmit={handleCancel} className="space-y-4">
+        <ShiftRequiredBanner visible={clampedRefund > 0 && !shiftLoading && !hasOpenShift} />
         <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
@@ -171,6 +175,7 @@ export function BookingCancelModal({
             type="submit"
             variant="danger"
             isLoading={isLoading}
+            disabled={clampedRefund > 0 && !shiftLoading && !hasOpenShift}
           >
             تأكيد إلغاء الحجز
           </Button>

@@ -7,6 +7,8 @@ import type { Customer, Supplier } from '../../types';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { SupplierAutocomplete } from './SupplierAutocomplete';
+import { useActiveShift } from '../../hooks/useActiveShift';
+import { ShiftRequiredBanner } from '../cash/ShiftRequiredBanner';
 
 interface BookingFinancialStepProps {
   form: UseFormReturn<any>;
@@ -19,6 +21,7 @@ export function BookingFinancialStep({ form, selectedCustomer, passengerCount = 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [creditBalances, setCreditBalances] = useState<Record<string, number>>({});
   const isEmployee = role === 'employee';
+  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
 
   const { register, watch, setValue, formState: { errors } } = form;
 
@@ -145,6 +148,7 @@ export function BookingFinancialStep({ form, selectedCustomer, passengerCount = 
 
   return (
     <div className="space-y-6">
+      <ShiftRequiredBanner visible={effectivePaid > 0 && !shiftLoading && !hasOpenShift} />
       <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200">
         <h4 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
           <DollarSign className="w-4 h-4 text-emerald-600" />

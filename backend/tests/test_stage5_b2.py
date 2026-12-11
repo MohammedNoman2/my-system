@@ -145,6 +145,8 @@ async def _run_5b2_batch():
         db.add(admin)
         await db.commit()
         await db.refresh(admin)
+        from tests.shift_test_helpers import ensure_open_shift
+        await ensure_open_shift(db, admin.id)
 
         dep = date(2026, 12, 1)
         # 1. Flight batch with 1 adult (500 USD), 1 child (350 USD), 1 infant (100 USD) = 950 USD total

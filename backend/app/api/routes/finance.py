@@ -54,6 +54,7 @@ from app.services.shift_service import (
     compute_shift_currency_totals,
     get_active_shift,
     open_shift,
+    require_open_shift,
 )
 from app.utils.audit import log_audit_event
 
@@ -160,23 +161,35 @@ async def get_active_shift_status(
 
     by_curr = await compute_shift_currency_totals(db, shift)
     yer_info = by_curr["YER"]
+    opened_office = to_office_time(shift.opened_at)
+    now_office = to_office_time(datetime.now(timezone.utc))
+    stale = opened_office.date() < now_office.date()
+    opened_hours = round(max(0.0, (now_office - opened_office).total_seconds() / 3600.0), 1)
 
     return {
         "active": True,
         "shift": {
             "id": shift.id,
             "shift_number": shift.shift_number,
-            "opened_at": to_office_time(shift.opened_at).isoformat(),
+            "opened_at": opened_office.isoformat(),
+            "stale": stale,
+            "opened_hours": opened_hours,
             "starting_balance": float(yer_info["starting"]),
             "total_in": float(yer_info["total_in"]),
             "total_out": float(yer_info["total_out"]),
-            "current_system_balance": float(yer_info["system_balance"]),
+            "refunds_out": float(yer_info["refunds_out"]),
+            "main_box_funding": float(yer_info["main_box_funding"]),
+            "current_system_balance": float(yer_info["expected_cash"]),
             "balances_by_currency": {
                 curr: {
                     "starting": float(vals["starting"]),
                     "total_in": float(vals["total_in"]),
                     "total_out": float(vals["total_out"]),
-                    "current_system_balance": float(vals["system_balance"]),
+                    "refunds_out": float(vals["refunds_out"]),
+                    "main_box_funding": float(vals["main_box_funding"]),
+                    "expected_cash": float(vals["expected_cash"]),
+                    "ending_system": float(vals["expected_cash"]),
+                    "current_system_balance": float(vals["expected_cash"]),
                 }
                 for curr, vals in by_curr.items()
             },
@@ -201,6 +214,7 @@ async def close_cash_shift(
         actual_cash_sar=data.actual_cash_sar,
         actual_cash_usd=data.actual_cash_usd,
     )
+    by_curr = await compute_shift_currency_totals(db, shift)
     await log_audit_event(
         db,
         "UPDATE",
@@ -226,18 +240,33 @@ async def close_cash_shift(
         "balances_by_currency": {
             "YER": {
                 "starting": float(shift.starting_balance),
+                "total_in": float(by_curr["YER"]["total_in"]),
+                "total_out": float(by_curr["YER"]["total_out"]),
+                "refunds_out": float(by_curr["YER"]["refunds_out"]),
+                "main_box_funding": float(by_curr["YER"]["main_box_funding"]),
+                "expected_cash": float(by_curr["YER"]["expected_cash"]),
                 "ending_system": float(shift.ending_balance_system),
                 "ending_actual": float(shift.ending_balance_actual),
                 "difference": float(shift.difference),
             },
             "SAR": {
                 "starting": float(shift.starting_balance_sar),
+                "total_in": float(by_curr["SAR"]["total_in"]),
+                "total_out": float(by_curr["SAR"]["total_out"]),
+                "refunds_out": float(by_curr["SAR"]["refunds_out"]),
+                "main_box_funding": float(by_curr["SAR"]["main_box_funding"]),
+                "expected_cash": float(by_curr["SAR"]["expected_cash"]),
                 "ending_system": float(shift.ending_balance_system_sar or 0),
                 "ending_actual": float(shift.ending_balance_actual_sar or 0),
                 "difference": float(shift.difference_sar or 0),
             },
             "USD": {
                 "starting": float(shift.starting_balance_usd),
+                "total_in": float(by_curr["USD"]["total_in"]),
+                "total_out": float(by_curr["USD"]["total_out"]),
+                "refunds_out": float(by_curr["USD"]["refunds_out"]),
+                "main_box_funding": float(by_curr["USD"]["main_box_funding"]),
+                "expected_cash": float(by_curr["USD"]["expected_cash"]),
                 "ending_system": float(shift.ending_balance_system_usd or 0),
                 "ending_actual": float(shift.ending_balance_actual_usd or 0),
                 "difference": float(shift.difference_usd or 0),
@@ -282,6 +311,104 @@ async def list_shifts(
     ]
 
 
+@router.get("/shifts/{shift_id}/summary")
+async def get_shift_summary(
+    shift_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """ملخص الوردية المفتوحة أو المغلقة (لصاحب الوردية أو المحاسب/المدير فقط)."""
+    shift = (
+        await db.execute(
+            select(CashShift)
+            .where(CashShift.id == shift_id)
+            .options(selectinload(CashShift.user))
+        )
+    ).scalar_one_or_none()
+    if not shift:
+        raise HTTPException(status_code=404, detail="الوردية غير موجودة")
+
+    if shift.user_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.ACCOUNTANT):
+        raise HTTPException(status_code=403, detail="غير مصرح لك بعرض ملخص وردية موظف آخر")
+
+    by_curr = await compute_shift_currency_totals(db, shift)
+    actual_map = {
+        "YER": float(shift.ending_balance_actual) if shift.ending_balance_actual is not None else None,
+        "SAR": float(shift.ending_balance_actual_sar) if shift.ending_balance_actual_sar is not None else None,
+        "USD": float(shift.ending_balance_actual_usd) if shift.ending_balance_actual_usd is not None else None,
+    }
+    diff_map = {
+        "YER": float(shift.difference) if shift.difference is not None else None,
+        "SAR": float(shift.difference_sar) if shift.difference_sar is not None else None,
+        "USD": float(shift.difference_usd) if shift.difference_usd is not None else None,
+    }
+
+    tx_rows = (
+        await db.execute(
+            select(FinancialTransaction, Booking.status)
+            .outerjoin(Booking, Booking.id == FinancialTransaction.booking_id)
+            .where(
+                FinancialTransaction.shift_id == shift.id,
+                FinancialTransaction.is_void == False,
+            )
+            .order_by(desc(FinancialTransaction.created_at), desc(FinancialTransaction.id))
+        )
+    ).all()
+
+    counts_by_type = {"receipt": 0, "payment": 0, "expense": 0, "refund": 0}
+    tx_list = []
+    for tx, b_status in tx_rows:
+        if tx.type == TransactionType.PAYMENT_IN:
+            tx_kind = "receipt"
+        elif tx.type == TransactionType.EXPENSE:
+            tx_kind = "expense"
+        elif tx.type == TransactionType.PAYMENT_OUT and b_status == BookingStatus.CANCELLED:
+            tx_kind = "refund"
+        else:
+            tx_kind = "payment"
+        counts_by_type[tx_kind] += 1
+        tx_list.append(
+            {
+                "transaction_id": tx.transaction_id,
+                "type": tx_kind,
+                "raw_type": tx.type.value,
+                "amount": float(tx.amount),
+                "currency": tx.currency,
+                "payment_method": tx.payment_method.value,
+                "created_at": to_office_time(tx.created_at).isoformat(),
+            }
+        )
+
+    return {
+        "shift": {
+            "id": shift.id,
+            "shift_number": shift.shift_number,
+            "user_id": shift.user_id,
+            "user_name": shift.user.full_name if shift.user else None,
+            "status": shift.status.value,
+            "opened_at": to_office_time(shift.opened_at).isoformat(),
+            "closed_at": to_office_time(shift.closed_at).isoformat() if shift.closed_at else None,
+            "closing_notes": shift.closing_notes,
+        },
+        "balances_by_currency": {
+            curr: {
+                "starting": float(vals["starting"]),
+                "total_in": float(vals["total_in"]),
+                "total_out": float(vals["total_out"]),
+                "refunds_out": float(vals["refunds_out"]),
+                "main_box_funding": float(vals["main_box_funding"]),
+                "ending_system": float(vals["expected_cash"]),
+                "expected_cash": float(vals["expected_cash"]),
+                "ending_actual": actual_map[curr],
+                "difference": diff_map[curr],
+            }
+            for curr, vals in by_curr.items()
+        },
+        "counts_by_type": counts_by_type,
+        "transactions": tx_list,
+    }
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # 2. RECEIPT VOUCHER — Multi-Allocation + Cross-Currency
 # ─────────────────────────────────────────────────────────────────────────────
@@ -294,15 +421,11 @@ async def create_receipt_voucher(
     db: AsyncSession = Depends(get_db),
 ):
     """سند قبض بسيط (متوافق مع الـ API القديم)."""
+    shift = await require_open_shift(db, current_user.id)
+    shift_id = shift.id
+
     await init_chart_of_accounts(db)
     ref_num = await get_next_reference_number(db, "RC")
-
-    # Shift check for CASH payments
-    shift_id = None
-    if data.payment_method == PaymentMethod.CASH:
-        shift = await get_active_shift(db, current_user.id, raise_if_none=False)
-        if shift:
-            shift_id = shift.id
 
     entity_name = ""
     if data.entity_type == EntityType.CUSTOMER:
@@ -378,14 +501,10 @@ async def create_receipt_voucher_v2(
     - فروق صرف تلقائية لحساب 4901/5901-YER
     - ربط الوردية النقدية
     """
-    await init_chart_of_accounts(db)
+    shift = await require_open_shift(db, current_user.id)
+    shift_id = shift.id
 
-    # ─── Shift Check ───────────────────────────────────────────────────────
-    shift_id = None
-    if data.payment_method == PaymentMethod.CASH:
-        shift = await get_active_shift(db, current_user.id, raise_if_none=False)
-        if shift:
-            shift_id = shift.id
+    await init_chart_of_accounts(db)
 
     # ─── Validate totals ───────────────────────────────────────────────────
     total_allocated = sum(a.allocated_amount for a in data.allocations)
@@ -619,6 +738,9 @@ async def create_payment_voucher(
     db: AsyncSession = Depends(get_db),
 ):
     """سند صرف مع حماية تشاؤمية من العجز النقدي."""
+    shift = await require_open_shift(db, current_user.id)
+    shift_id = shift.id
+
     await init_chart_of_accounts(db)
 
     # ─── Concurrency Guard: Lock cash account and check balance ──────────
@@ -629,13 +751,6 @@ async def create_payment_voucher(
                 detail=f"رصيد الصندوق ({float(current_balance)} {data.currency}) "
                        f"غير كافٍ لتنفيذ الصرف ({float(data.amount)} {data.currency}). "
                        "تم رفض العملية لمنع العجز النقدي.")
-
-    # Shift check
-    shift_id = None
-    if data.payment_method == PaymentMethod.CASH:
-        shift = await get_active_shift(db, current_user.id, raise_if_none=False)
-        if shift:
-            shift_id = shift.id
 
     ref_num = await get_next_reference_number(db, "PY")
 
@@ -700,6 +815,9 @@ async def create_expense(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    shift = await require_open_shift(db, current_user.id)
+    shift_id = shift.id
+
     await init_chart_of_accounts(db)
     ref_num = await get_next_reference_number(db, "EX")
 
@@ -709,12 +827,6 @@ async def create_expense(
         if current_balance - Decimal(str(data.amount)) < Decimal("0.0000"):
             raise HTTPException(status_code=400,
                 detail=f"رصيد الصندوق ({float(current_balance)} {data.currency}) غير كافٍ للمصروف.")
-
-    shift_id = None
-    if data.payment_method == PaymentMethod.CASH:
-        shift = await get_active_shift(db, current_user.id, raise_if_none=False)
-        if shift:
-            shift_id = shift.id
 
     tx = FinancialTransaction(
         transaction_id=ref_num, type=TransactionType.EXPENSE,

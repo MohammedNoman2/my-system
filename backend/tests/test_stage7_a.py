@@ -109,6 +109,8 @@ async def _login(client: AsyncClient, username: str, password: str) -> tuple:
 async def _test_ownership_and_duplicates():
     async with _isolated_http_env() as (client, Session):
         _, headers = await _login(client, "admin_7a", "AdminPass!7a")
+        sh = await client.post("/api/finance/shifts/open", json={"starting_balance": 0}, headers=headers)
+        assert sh.status_code == 201, sh.text
 
         async with Session() as s:
             cust_a = Customer(name="العميل أ", phone_number="770100001", balance=Decimal("0"))
@@ -222,6 +224,8 @@ def test_stage7a_1_and_2_ownership_and_duplicates():
 async def _test_cash_check_on_refund():
     async with _isolated_http_env() as (client, Session):
         _, headers = await _login(client, "admin_7a", "AdminPass!7a")
+        sh = await client.post("/api/finance/shifts/open", json={"starting_balance": 0}, headers=headers)
+        assert sh.status_code == 201, sh.text
 
         async with Session() as s:
             cust = Customer(name="عميل الاسترداد", phone_number="770200001", balance=Decimal("0"))
@@ -324,6 +328,8 @@ def test_stage7a_3_cash_check_on_refund():
 async def _test_cash_check_on_void_voucher():
     async with _isolated_http_env() as (client, Session):
         _, headers = await _login(client, "admin_7a", "AdminPass!7a")
+        sh = await client.post("/api/finance/shifts/open", json={"starting_balance": 0}, headers=headers)
+        assert sh.status_code == 201, sh.text
 
         async with Session() as s:
             cust = Customer(name="عميل الإلغاء", phone_number="770300001", balance=Decimal("0"))

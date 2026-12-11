@@ -47,7 +47,7 @@ async def _run_postgres_verification():
     alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     alembic_cfg.set_main_option("sqlalchemy.url", PG_URL)
-    assert ScriptDirectory.from_config(alembic_cfg).get_current_head() == "b4c5d6e7f8a9"
+    assert ScriptDirectory.from_config(alembic_cfg).get_current_head() == "c5d6e7f8a9b0"
     await asyncio.to_thread(command.stamp, alembic_cfg, "head")
     await asyncio.to_thread(command.downgrade, alembic_cfg, "-1")
     await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
@@ -272,6 +272,15 @@ async def _run_postgres_verification():
                 assert b_pg_res.status_code == 201, b_pg_res.text
                 b_pg_id = b_pg_res.json()["id"]
 
+                # Open shift for admin on PostgreSQL (after previous shift was closed)
+                open_sh_pg = await pg_client.post(
+                    "/api/finance/shifts/open",
+                    json={"starting_balance": 100, "starting_balance_sar": 0, "starting_balance_usd": 0},
+                    headers=adm_headers,
+                )
+                assert open_sh_pg.status_code == 201, open_sh_pg.text
+                pg_shift_id = open_sh_pg.json()["shift_id"]
+
                 # Test 1: Cross-customer allocation -> 400
                 cross_res = await pg_client.post(
                     "/api/finance/receipt-voucher/v2",
@@ -353,6 +362,71 @@ async def _run_postgres_verification():
                 assert emp_login.status_code == 200, emp_login.text
                 hist_pg_emp = await pg_client.get("/api/settings/exchange-rates/history")
                 assert hist_pg_emp.status_code == 403, hist_pg_emp.text
+
+                # Stage 7-C1 on PostgreSQL: Partial unique index + main-box funding on close
+                from sqlalchemy.exc import IntegrityError
+                from app.models.cash_shift import CashShift
+                dup_shift = CashShift(
+                    shift_number="SH-PG-DUP-01",
+                    user_id=admin.id,
+                    starting_balance=Decimal("0.0000"),
+                    status=ShiftStatus.OPEN,
+                )
+                db.add(dup_shift)
+                pg_dup_failed = False
+                try:
+                    await db.flush()
+                except IntegrityError:
+                    pg_dup_failed = True
+                    await db.rollback()
+                assert pg_dup_failed, "PostgreSQL partial unique index uq_cash_shift_one_open_per_user did not reject duplicate open shift"
+
+                # Expense > shift starting+in (close first shift leaving 500 in 1101-YER, open fresh shift with 0, spend 200)
+                pg_close_1 = await pg_client.post(
+                    "/api/finance/shifts/close",
+                    json={"shift_id": pg_shift_id, "actual_cash": 600, "actual_cash_sar": 0, "actual_cash_usd": 0},
+                    headers=adm_headers,
+                )
+                assert pg_close_1.status_code == 200, pg_close_1.text
+
+                open_sh_pg2 = await pg_client.post(
+                    "/api/finance/shifts/open",
+                    json={"starting_balance": 0, "starting_balance_sar": 0, "starting_balance_usd": 0},
+                    headers=adm_headers,
+                )
+                assert open_sh_pg2.status_code == 201, open_sh_pg2.text
+                pg_shift_id2 = open_sh_pg2.json()["shift_id"]
+
+                pg_exp = await pg_client.post(
+                    "/api/finance/expense",
+                    json={
+                        "expense_type": "اختبار تمويل الصندوق",
+                        "amount": 200,
+                        "currency": "YER",
+                        "payment_method": "cash",
+                        "transaction_date": today.isoformat(),
+                    },
+                    headers=adm_headers,
+                )
+                assert pg_exp.status_code == 201, pg_exp.text
+                pg_close = await pg_client.post(
+                    "/api/finance/shifts/close",
+                    json={"shift_id": pg_shift_id2, "actual_cash": 0, "actual_cash_sar": 0, "actual_cash_usd": 0},
+                    headers=adm_headers,
+                )
+                assert pg_close.status_code == 200, pg_close.text
+                pg_yer = pg_close.json()["balances_by_currency"]["YER"]
+                assert pg_yer["main_box_funding"] == 200.0
+                assert pg_yer["expected_cash"] == 0.0
+                assert pg_yer["difference"] == 0.0
+
+                # Re-opening after close succeeds on PostgreSQL
+                reopen_pg = await pg_client.post(
+                    "/api/finance/shifts/open",
+                    json={"starting_balance": 0, "starting_balance_sar": 0, "starting_balance_usd": 0},
+                    headers=adm_headers,
+                )
+                assert reopen_pg.status_code == 201, reopen_pg.text
 
 
 def test_stage_6c_postgresql_full_verification():

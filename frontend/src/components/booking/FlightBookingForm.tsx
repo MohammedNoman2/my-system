@@ -15,6 +15,7 @@ import { BookingFinancialStep } from './BookingFinancialStep';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
+import { useActiveShift } from '../../hooks/useActiveShift';
 
 type FlightCategory = 'adult' | 'child' | 'infant';
 
@@ -128,6 +129,9 @@ export function FlightBookingForm({ onSuccess, onCancel }: FlightBookingFormProp
   });
 
   const { register, watch, setValue, trigger, handleSubmit, formState: { errors } } = form;
+  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
+  const currentPaidAmount = watch('payment_method') === 'deferred' ? 0 : Number(watch('paid_amount') || 0);
+  const missingShiftForPayment = currentPaidAmount > 0 && !shiftLoading && !hasOpenShift;
   const ticketType = watch('ticket_type');
   const departureDate = watch('departure_date') || '';
   const currency = String(watch('currency') || 'YER').toUpperCase();
@@ -533,7 +537,7 @@ export function FlightBookingForm({ onSuccess, onCancel }: FlightBookingFormProp
           {currentStep < 3 ? (
             <Button type="button" variant="primary" onClick={nextStep} icon={<ArrowLeft className="w-4 h-4" />}>التالي</Button>
           ) : (
-            <Button type="submit" variant="primary" isLoading={isSubmitting} icon={<CheckCircle2 className="w-4 h-4" />} className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90">
+            <Button type="submit" variant="primary" isLoading={isSubmitting} disabled={missingShiftForPayment} icon={<CheckCircle2 className="w-4 h-4" />} className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90">
               {passengers.length > 1 ? `تأكيد وإصدار ${passengers.length} تذاكر` : 'تأكيد وحفظ الحجز'}
             </Button>
           )}

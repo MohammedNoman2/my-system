@@ -88,7 +88,7 @@ def test_stage_5a4_alembic_period_lock_column():
         ver = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
         conn.close()
 
-        assert ver in ("d0e1f2a3b4c5", "e1f2a3b4c5d6", "f2a3b4c5d6e7", "a3b4c5d6e7f8", "b4c5d6e7f8a9"), f"Expected head b4c5d6e7f8a9, got {ver}"
+        assert ver in ("d0e1f2a3b4c5", "e1f2a3b4c5d6", "f2a3b4c5d6e7", "a3b4c5d6e7f8", "b4c5d6e7f8a9", "c5d6e7f8a9b0"), f"Expected head c5d6e7f8a9b0, got {ver}"
         assert "accounting_lock_date" in cols
 
 
@@ -119,6 +119,8 @@ async def _run_5a4_period_lock_and_reconciliation():
         db.add(admin)
         await db.commit()
         await db.refresh(admin)
+        from tests.shift_test_helpers import ensure_open_shift
+        await ensure_open_shift(db, admin.id)
 
         # 1. Create a cash YER booking (+4000 YER) and a bank-transfer SAR booking (+500 SAR) today
         await create_booking(

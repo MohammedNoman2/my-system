@@ -1,9 +1,9 @@
 # DEV_LOG (الخريطة المعمارية ونقطة التوقف للمهندسين)
 
-## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-B2)
-- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (10 ترحيلات حتى `b4c5d6e7f8a9 (head)`) لترقية القواعد القائمة.
+## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-C1)
+- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (11 ترحيلاً حتى `c5d6e7f8a9b0 (head)`) لترقية القواعد القائمة.
 - **حالة التحقق والإطلاق**:
-  - اجتياز **36/36 اختباراً نشطاً** داخل حاوية Docker Linux (`36 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL عند غياب `DATABASE_URL`) متضمنة اختبارات المرحلة `7-B` و`7-B2` (`WeasyPrint` + `pypdf` مع `visitor_text`) بدون أي تخطٍ، والفحص البصري للتذاكر الخمس ووضع `A4` وسندات القبض والدفع، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
+  - اجتياز **37/37 اختباراً نشطاً** داخل حاوية Docker Linux (`37 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL عند غياب `DATABASE_URL`) متضمنة اختبارات المرحلة `7-C1` بدون أي تخطٍ، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
   - اجتياز الاختبار الحي الشامل عبر متصفح Chrome بنسبة 100% والموثق في [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) مع السجل التاريخي الكامل للمراحل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md).
 - **الوظائف المنجزة 100%**:
   - نظام المصادقة (`HttpOnly Cookies` + `CSRF` + تقييد الدخول `10/minute` بدعم `Redis`/`memory://`) وصلاحيات الأدوار (`RBAC`) وفحص الدخان الإنتاجي الكامل لـ Docker Compose (`docker-smoke`).
@@ -409,11 +409,25 @@
   - إنشاء [test_stage7_b2.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_b2.py) باستخدام `WeasyPrint` و`pypdf` (`visitor_text`) للتحقق من المقاسات، وأحجام الخطوط الفعلية، وامتلاء المساحة الرأسية، وتدفق السندات المالية بـ `0` و`1` و`8` تخصيصات و`A4`.
   - اجتياز `pytest -v` داخل Docker (**36 passed, 1 skipped**)، والفحص البصري لـ 10 صور (5 تذاكر حرارية + تذكرة A4 + سند قبض بتخصيص واحد + صفحتا سند قبض بـ 8 تخصيصات + سند صرف).
 
-## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-B2)
-- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`, `Stage 7-B2`.
+## Stage 7-C1 Completed: Mandatory Shift, Unique Open Shift & Main-Box Funding (المرحلة 7-C1 — 2026-12-12)
+- **فرض الوردية المفتوحة لجميع الأدوار والقنوات** ([shift_service.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/services/shift_service.py), [finance.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/finance.py), [bookings.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/bookings.py)):
+  - إضافة `require_open_shift(db, user_id)` وتحديث رسالة `ShiftRequiredException`، وفرضها قبل أي كتابة في قاعدة البيانات على السندات (`/receipt-voucher`, `/receipt-voucher/v2`, `/payment-voucher`, `/expense`) وعلى إنشاء الحجوزات الفردية والجماعية عندما يكون المدفوع أكبر من صفر، وعلى إلغاء الحجز عندما يكون المسترد أكبر من صفر، مع ربط `shift_id` بكل الحركات المالية بأي قناة دفع (مع إبقاء `compute_shift_currency_totals` على النقد فقط، وإبقاء الحجز الآجل بدون مدفوع وإلغاء السند `void` غير مشروطين بوردية).
+- **قيد وردية مفتوحة واحدة لكل مستخدم** ([cash_shift.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/models/cash_shift.py), [c5d6e7f8a9b0_stage_7c1_unique_open_shift.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/alembic/versions/c5d6e7f8a9b0_stage_7c1_unique_open_shift.py)):
+  - إضافة الفهرس الفريد الجزئي `uq_cash_shift_one_open_per_user` على `(user_id)` بشرط `status = 'open'` لـ PostgreSQL وSQLite، وتمرير ترحيل Alembic جديد `c5d6e7f8a9b0` يرفض الترقية برسالة واضحة عند وجود ورديات مفتوحة مكررة، ومعالجة `IntegrityError` في `open_shift` إلى `400`.
+- **تمويل الصندوق الرئيسي وملخص الوردية وتنبيه الوردية القديمة**:
+  - توسيع `compute_shift_currency_totals` و`close_shift` و`shifts/active` بحساب `refunds_out`، و`main_box_funding = max(0, -system_balance)`، و`expected_cash = max(0, system_balance)`، مع `stale` و`opened_hours` في `shifts/active`.
+  - إضافة المسار المحمي `GET /api/finance/shifts/{shift_id}/summary` لصاحب الوردية أو المحاسب/المدير فقط.
+- **الواجهة الأمامية**:
+  - إنشاء [useActiveShift.ts](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/hooks/useActiveShift.ts) و[ShiftRequiredBanner.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/components/cash/ShiftRequiredBanner.tsx)، وتحديث [ShiftWidget.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/components/cash/ShiftWidget.tsx) ونوافذ السندات والمصروف والإلغاء و[BookingFinancialStep.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/components/booking/BookingFinancialStep.tsx) والنماذج الخمسة لإظهار تنبيه الوردية وتعطيل الإرسال عند غيابها مع شارة الوردية القديمة `stale` وصفوف التمويل والمستردات عند الإغلاق.
+- **الاختبارات**:
+  - إنشاء [test_stage7_c1.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_c1.py) و[shift_test_helpers.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/shift_test_helpers.py)، وتحديث اختبارات المرحلة السابقة لفتح وردية في الإعداد ومطابقة ربط كل القنوات بالوردية، وتحديث [test_stage6_c_postgres.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage6_c_postgres.py).
+
+## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-C1)
+- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`, `Stage 7-B2`, `Stage 7-C1`.
 - **بوابات التحقق الآلي والتوثيق**:
-  - اجتياز حزمة `pytest -v` (**36 passed, 1 skipped** داخل حاوية Docker Linux مع تفعيل `WeasyPrint` + `pypdf`) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
-  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`؛ وتبقى تجربة الطابعة الحرارية الفعلية بتذكرة واحدة ثم 5 تذاكر وسند قبض واحد خطوةً يدويةً للمالك قبل الإطلاق.
+  - اجتياز حزمة `pytest -v` (**37 passed, 1 skipped** داخل حاوية Docker Linux) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
+  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`؛ وتبقى ملاحظة التشغيل للإنتاج: التثبيتات الجديدة ترث الفهرس من `create_all`، بينما قواعد الإنتاج القائمة تحتاج تشغيل `alembic upgrade head` يدوياً لأن حاوية Docker الإنتاجية لا تشغّله تلقائياً.
+
 
 
 

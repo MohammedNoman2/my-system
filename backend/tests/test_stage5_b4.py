@@ -69,6 +69,8 @@ async def _run_5b4_tests():
         db.add(admin)
         await db.commit()
         await db.refresh(admin)
+        from tests.shift_test_helpers import ensure_open_shift
+        await ensure_open_shift(db, admin.id)
 
         # 1. First booking creates customer #1
         b1 = await create_booking(

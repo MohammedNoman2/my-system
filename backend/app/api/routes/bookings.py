@@ -53,7 +53,7 @@ from app.services.accounting_service import (
     get_entity_balance,
     get_payment_channel_account,
 )
-from app.services.shift_service import get_active_shift
+from app.services.shift_service import require_open_shift
 from app.utils.audit import log_audit_event
 
 router = APIRouter(prefix="/bookings", tags=["Bookings"])
@@ -103,6 +103,9 @@ async def _create_booking_core(
     *,
     commit: bool = True,
 ) -> Booking:
+    pre_paid_dec = Decimal(str(data.paid_amount or 0)).quantize(Decimal("0.01"))
+    pre_shift = await require_open_shift(db, current_user.id) if pre_paid_dec > Decimal("0.00") else None
+
     # Determine reference prefix and generate next reference number atomically
     prefix = PREFIX_MAP.get(data.type, "BK")
     ref_num = await get_next_reference_number(db, prefix)
@@ -462,15 +465,11 @@ async def _create_booking_core(
         lines_data=je_lines,
     )
 
-    # 4. P5 & 5-A2: If cash_paid_dec > 0, route to 1101 (cash + shift) or 1102 (bank/check without cash shift)
+    # 4. P5 & 7-C1: If cash_paid_dec > 0, route to 1101 or 1102 and link active shift for all channels
     if cash_paid_dec > Decimal("0.00"):
         pm_val = getattr(data, "payment_method", PaymentMethod.CASH) or PaymentMethod.CASH
         ref_doc = (getattr(data, "reference_number", None) or "").strip() or None
-        active_shift = (
-            await get_active_shift(db, current_user.id, raise_if_none=False)
-            if pm_val == PaymentMethod.CASH
-            else None
-        )
+        active_shift = pre_shift or await require_open_shift(db, current_user.id)
         channel_acc = await get_payment_channel_account(db, pm_val, curr_str)
         rc_ref = await get_next_reference_number(db, "RC")
         payment_record = FinancialTransaction(
@@ -586,6 +585,7 @@ async def create_transport_batch(
         else Decimal(str(data.cost_price or 0)).quantize(Decimal("0.01"))
     )
     total_paid = Decimal(str(data.paid_amount or 0)).quantize(Decimal("0.01"))
+    batch_shift = await require_open_shift(db, current_user.id) if total_paid > Decimal("0.00") else None
 
     # 1. Create each TR booking atomically (commit=False) with paid_amount=0 first
     created_bookings: List[Booking] = []
@@ -631,11 +631,7 @@ async def create_transport_batch(
     if total_paid > Decimal("0.00"):
         pm_val = data.payment_method or PaymentMethod.CASH
         ref_doc = (data.reference_number or "").strip() or None
-        active_shift = (
-            await get_active_shift(db, current_user.id, raise_if_none=False)
-            if pm_val == PaymentMethod.CASH
-            else None
-        )
+        active_shift = batch_shift or await require_open_shift(db, current_user.id)
         channel_acc = await get_payment_channel_account(db, pm_val, curr_str)
         rc_ref = await get_next_reference_number(db, "RC")
 
@@ -765,6 +761,7 @@ async def create_multi_booking_batch(
     n_items = len(data.items)
     curr_str = (data.currency or "YER").upper()
     total_paid = Decimal(str(data.paid_amount or 0)).quantize(Decimal("0.01"))
+    multi_batch_shift = await require_open_shift(db, current_user.id) if total_paid > Decimal("0.00") else None
 
     created_bookings: List[Booking] = []
     for idx, item in enumerate(data.items):
@@ -834,11 +831,7 @@ async def create_multi_booking_batch(
     if total_paid > Decimal("0.00"):
         pm_val = data.payment_method or PaymentMethod.CASH
         ref_doc = (data.reference_number or "").strip() or None
-        active_shift = (
-            await get_active_shift(db, current_user.id, raise_if_none=False)
-            if pm_val == PaymentMethod.CASH
-            else None
-        )
+        active_shift = multi_batch_shift or await require_open_shift(db, current_user.id)
         channel_acc = await get_payment_channel_account(db, pm_val, curr_str)
         rc_ref = await get_next_reference_number(db, "RC")
 
@@ -1431,6 +1424,8 @@ async def cancel_booking(
                 detail=f"رصيد الصندوق النقدي ({current_cash_balance} {curr_str}) لا يكفي لاسترداد ({data.refund_amount})",
             )
 
+    refund_shift = await require_open_shift(db, current_user.id) if data.refund_amount > 0 else None
+
     now = datetime.now(timezone.utc)
     old_data = {"status": booking.status.value, "paid": float(booking.paid_amount)}
     orig_remaining = Decimal(str(booking.remaining_amount)).quantize(Decimal("0.01"))
@@ -1503,13 +1498,9 @@ async def cancel_booking(
         if supp_obj:
             supp_obj.balance = await get_entity_balance(db, "supplier", supp_obj.id)
 
-    # If money is refunded back to customer, record payment_out and link to active shift (cash only)
+    # If money is refunded back to customer, record payment_out and link to active shift (all channels)
     if data.refund_amount > 0 and customer:
-        active_shift = (
-            await get_active_shift(db, current_user.id, raise_if_none=False)
-            if data.payment_method == PaymentMethod.CASH
-            else None
-        )
+        active_shift = refund_shift or await require_open_shift(db, current_user.id)
         py_ref = await get_next_reference_number(db, "PY")
         refund_record = FinancialTransaction(
             transaction_id=py_ref,

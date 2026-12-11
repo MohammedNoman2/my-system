@@ -11,6 +11,8 @@ import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
 import { EntityAutocomplete } from './EntityAutocomplete';
+import { useActiveShift } from '../../hooks/useActiveShift';
+import { ShiftRequiredBanner } from '../cash/ShiftRequiredBanner';
 
 const paymentSchema = yup.object({
   entity_type: yup.string().oneOf(['customer', 'supplier']).required('نوع الجهة مطلوب'),
@@ -42,6 +44,7 @@ export function PaymentVoucherModal({
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const addToast = useUIStore((state) => state.addToast);
+  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
 
   const form = useForm<PaymentFormValues>({
     resolver: yupResolver(paymentSchema) as any,
@@ -117,6 +120,7 @@ export function PaymentVoucherModal({
       size="lg"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <ShiftRequiredBanner visible={!shiftLoading && !hasOpenShift} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Select
             label="نوع الجهة المصروف لها"
@@ -210,6 +214,7 @@ export function PaymentVoucherModal({
             type="submit"
             variant="primary"
             isLoading={isLoading}
+            disabled={!shiftLoading && !hasOpenShift}
             icon={<ArrowUpRight className="w-4 h-4" />}
             className="bg-[#d97706] hover:bg-[#b45309]"
           >

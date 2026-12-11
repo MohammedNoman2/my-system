@@ -16,6 +16,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -81,6 +82,13 @@ class CashShift(Base):
 
     __table_args__ = (
         Index("ix_cash_shift_user_status", "user_id", "status"),
+        Index(
+            "uq_cash_shift_one_open_per_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+            sqlite_where=text("status = 'open'"),
+        ),
     )
 
     def __repr__(self) -> str:

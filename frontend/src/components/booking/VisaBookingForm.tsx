@@ -14,6 +14,7 @@ import { OcrScanButton } from './OcrScanButton';
 import { BookingFinancialStep } from './BookingFinancialStep';
 import { Input } from '../common/Input';
 import { Button } from '../common/Button';
+import { useActiveShift } from '../../hooks/useActiveShift';
 
 interface VisaApplicantDraft {
   first_middle_name: string;
@@ -84,7 +85,10 @@ export function VisaBookingForm({ onSuccess, onCancel }: VisaBookingFormProps) {
     mode: 'onTouched',
   });
 
-  const { register, setValue, trigger, handleSubmit, formState: { errors } } = form;
+  const { register, watch, setValue, trigger, handleSubmit, formState: { errors } } = form;
+  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
+  const currentPaidAmount = (watch as any)('payment_method') === 'deferred' ? 0 : Number(watch('paid_amount') || 0);
+  const missingShiftForPayment = currentPaidAmount > 0 && !shiftLoading && !hasOpenShift;
 
   const updateApplicant = (idx: number, patch: Partial<VisaApplicantDraft>) => {
     setApplicants((prev) => prev.map((a, i) => (i === idx ? { ...a, ...patch } : a)));
@@ -353,7 +357,7 @@ export function VisaBookingForm({ onSuccess, onCancel }: VisaBookingFormProps) {
           {currentStep < 3 ? (
             <Button type="button" variant="primary" onClick={nextStep} icon={<ArrowLeft className="w-4 h-4" />}>التالي</Button>
           ) : (
-            <Button type="submit" variant="primary" isLoading={isSubmitting} icon={<CheckCircle2 className="w-4 h-4" />} className="bg-purple-700 hover:bg-purple-800">
+            <Button type="submit" variant="primary" isLoading={isSubmitting} disabled={missingShiftForPayment} icon={<CheckCircle2 className="w-4 h-4" />} className="bg-purple-700 hover:bg-purple-800">
               {applicants.length > 1 ? `تأكيد وإصدار ${applicants.length} تأشيرات` : 'تأكيد وحفظ طلب التأشيرة'}
             </Button>
           )}

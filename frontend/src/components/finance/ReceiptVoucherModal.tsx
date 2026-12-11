@@ -11,6 +11,8 @@ import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
 import { EntityAutocomplete } from './EntityAutocomplete';
+import { useActiveShift } from '../../hooks/useActiveShift';
+import { ShiftRequiredBanner } from '../cash/ShiftRequiredBanner';
 
 const receiptSchema = yup.object({
   entity_type: yup.string().oneOf(['customer', 'supplier']).required('نوع الجهة مطلوب'),
@@ -58,6 +60,7 @@ export function ReceiptVoucherModal({
   });
   const [isLoading, setIsLoading] = useState(false);
   const addToast = useUIStore((state) => state.addToast);
+  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
 
   const form = useForm<ReceiptFormValues>({
     resolver: yupResolver(receiptSchema) as any,
@@ -250,6 +253,7 @@ export function ReceiptVoucherModal({
       size="lg"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <ShiftRequiredBanner visible={!shiftLoading && !hasOpenShift} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Select
             label="نوع الجهة المقبوض منها"
@@ -477,6 +481,7 @@ export function ReceiptVoucherModal({
             type="submit"
             variant="primary"
             isLoading={isLoading}
+            disabled={!shiftLoading && !hasOpenShift}
             icon={<ArrowDownLeft className="w-4 h-4" />}
             className="bg-emerald-700 hover:bg-emerald-800"
           >

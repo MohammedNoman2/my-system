@@ -14,6 +14,7 @@ import { OcrScanButton } from './OcrScanButton';
 import { BookingFinancialStep } from './BookingFinancialStep';
 import { Input } from '../common/Input';
 import { Button } from '../common/Button';
+import { useActiveShift } from '../../hooks/useActiveShift';
 
 type IdType = 'national_id' | 'passport' | 'birth_certificate';
 
@@ -98,6 +99,9 @@ export function TransportBookingForm({ onSuccess, onCancel }: TransportBookingFo
   });
 
   const { register, setValue, trigger, handleSubmit, watch, formState: { errors } } = form;
+  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
+  const currentPaidAmount = (watch as any)('payment_method') === 'deferred' ? 0 : Number(watch('paid_amount') || 0);
+  const missingShiftForPayment = currentPaidAmount > 0 && !shiftLoading && !hasOpenShift;
   const sellingPerSeat = Number(watch('selling_price') || 0);
 
   const updatePassenger = (idx: number, patch: Partial<PassengerDraft>) => {
@@ -641,6 +645,7 @@ export function TransportBookingForm({ onSuccess, onCancel }: TransportBookingFo
               type="submit"
               variant="primary"
               isLoading={isSubmitting}
+              disabled={missingShiftForPayment}
               icon={<CheckCircle2 className="w-4 h-4" />}
               className="bg-emerald-700 hover:bg-emerald-800"
             >

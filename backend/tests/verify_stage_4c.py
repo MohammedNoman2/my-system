@@ -77,6 +77,8 @@ async def run_stage_4c_verification():
         db.add(admin)
         await db.commit()
         await db.refresh(admin)
+        from tests.shift_test_helpers import ensure_open_shift
+        await ensure_open_shift(db, admin.id)
 
         # 1. Test P5 on New Bookings: Create USD Flight (635 USD, paid 580 USD) & SAR Visa (600 SAR, paid 500 SAR)
         fl_res = await create_booking(

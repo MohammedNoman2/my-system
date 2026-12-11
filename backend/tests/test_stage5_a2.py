@@ -238,7 +238,7 @@ async def test_booking_cash_vs_bank_transfer(client, db_session, employee_user, 
     assert bank_rc is not None
     assert bank_rc.payment_method == PaymentMethod.BANK_TRANSFER
     assert bank_rc.reference_number == "TRANSFER-TR-9988"
-    assert bank_rc.shift_id is None, "Bank transfer voucher must NOT be linked to a cash shift"
+    assert bank_rc.shift_id == shift.id, "Stage 7-C1 links all payment channels to the active open shift"
 
     bank_je_stmt = (
         select(JournalEntry)

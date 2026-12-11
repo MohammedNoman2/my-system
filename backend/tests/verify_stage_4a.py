@@ -77,6 +77,8 @@ async def run_functional_tests():
         db.add(admin)
         await db.commit()
         await db.refresh(admin)
+        from tests.shift_test_helpers import ensure_open_shift
+        await ensure_open_shift(db, admin.id)
 
         # Booking 1: Father with unpaid booking -> status should be PENDING
         b1_data = BookingCreate(

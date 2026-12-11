@@ -13,6 +13,7 @@ import { PassengerNameAutocomplete } from './PassengerNameAutocomplete';
 import { BookingFinancialStep } from './BookingFinancialStep';
 import { Input } from '../common/Input';
 import { Button } from '../common/Button';
+import { useActiveShift } from '../../hooks/useActiveShift';
 
 const parcelSchema = yup.object({
   // Step 1: Parcel details (NO quantity per specification §1)
@@ -71,7 +72,10 @@ export function ParcelBookingForm({ onSuccess, onCancel }: ParcelBookingFormProp
     mode: 'onTouched',
   });
 
-  const { register, setValue, trigger, handleSubmit, formState: { errors } } = form;
+  const { register, watch, setValue, trigger, handleSubmit, formState: { errors } } = form;
+  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
+  const currentPaidAmount = (watch as any)('payment_method') === 'deferred' ? 0 : Number(watch('paid_amount') || 0);
+  const missingShiftForPayment = currentPaidAmount > 0 && !shiftLoading && !hasOpenShift;
 
   const handleCustomerSelect = (customer: Customer | null) => {
     setSelectedCustomer(customer);
@@ -308,6 +312,7 @@ export function ParcelBookingForm({ onSuccess, onCancel }: ParcelBookingFormProp
                 type="submit"
                 variant="primary"
                 isLoading={isSubmitting}
+                disabled={missingShiftForPayment}
                 icon={<CheckCircle2 className="w-4 h-4" />}
                 className="bg-emerald-700 hover:bg-emerald-800"
               >

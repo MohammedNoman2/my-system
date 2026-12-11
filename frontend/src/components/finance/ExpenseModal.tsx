@@ -9,6 +9,8 @@ import { Modal } from '../common/Modal';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
+import { useActiveShift } from '../../hooks/useActiveShift';
+import { ShiftRequiredBanner } from '../cash/ShiftRequiredBanner';
 
 const expenseSchema = yup.object({
   expense_type: yup.string().required('نوع وبند المصروف مطلوب (نص حر)'),
@@ -31,6 +33,7 @@ interface ExpenseModalProps {
 export function ExpenseModal({ isOpen, onClose, onSuccess }: ExpenseModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const addToast = useUIStore((state) => state.addToast);
+  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
 
   const form = useForm<ExpenseFormValues>({
     resolver: yupResolver(expenseSchema) as any,
@@ -77,6 +80,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess }: ExpenseModalProps) 
       size="md"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <ShiftRequiredBanner visible={!shiftLoading && !hasOpenShift} />
         <Input
           label="بند / نوع المصروف (نص حر)"
           placeholder="مثال: إيجار شهر مارس / فاتورة كهرباء وإنترنت..."
@@ -154,6 +158,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess }: ExpenseModalProps) 
             type="submit"
             variant="danger"
             isLoading={isLoading}
+            disabled={!shiftLoading && !hasOpenShift}
             icon={<Receipt className="w-4 h-4" />}
           >
             حفظ وقيد المصروف

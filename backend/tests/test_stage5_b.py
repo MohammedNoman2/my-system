@@ -126,6 +126,8 @@ async def _run_5b_batch_and_infants():
         db.add(admin)
         await db.commit()
         await db.refresh(admin)
+        from tests.shift_test_helpers import ensure_open_shift
+        await ensure_open_shift(db, admin.id)
 
         # 3 seats, selling=200 SAR each (600 total), paid=100 SAR -> shares 33.33, 33.33, 33.34
         passengers = [

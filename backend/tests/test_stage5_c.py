@@ -79,6 +79,8 @@ async def _run_5c_tests():
         db.add(admin)
         await db.commit()
         await db.refresh(admin)
+        from tests.shift_test_helpers import ensure_open_shift
+        await ensure_open_shift(db, admin.id)
 
         # 1. Passport with issuing_office
         pa = await create_booking(

@@ -1,7 +1,7 @@
-# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.3 — ما بعد إتمام Stage 7-B2)
+# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.4 — ما بعد إتمام Stage 7-C1)
 
-- **آخر تحديث:** `2026-12-08`
-- **الإصدار المرجعي الحالي:** `v4.3 Print-Calibrated (Post Stage 7-B2)`
+- **آخر تحديث:** `2026-12-12`
+- **الإصدار المرجعي الحالي:** `v4.4 Shift-Enforced (Post Stage 7-C1)`
 - **وثائق السجل والقبول المرتبطة:** [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) | [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) | [DEV_LOG.md](file:///c:/Users/Mohammed/Desktop/my-system/DEV_LOG.md)
 
 ## Advanced Reservation Platform — منصة الحجوزات المتقدمة (عالم النقل)
@@ -19,7 +19,7 @@
 * **قاعدة البيانات والـ ORM:** `SQLAlchemy >= 2.0.28` (نمط غير متزامن بالكامل `AsyncSession`)، مع محرك `aiosqlite` للتطوير المحلي (`backend/arp.db`) و`asyncpg >= 0.29.0` لقاعدة بيانات `PostgreSQL 16` في الإنتاج (مع عزل المنافذ الداخلية `5432` و`6379` واعتماد متغيرات البيئة في `.env`).
 
 * **إدارة الترحيلات والنسخ الاحتياطي:**
-  * `Alembic >= 1.13.0`: سلسلة ترحيلات رسمية من 10 مراجعات حتى الرأس `b4c5d6e7f8a9 (head)`. **في التثبيت الإنتاجي الجديد على PostgreSQL** يتم إنشاء الجداول عبر `Base.metadata.create_all` في دورة حياة التطبيق (`lifespan`)، بينما تُستخدم سلسلة `Alembic` لترقية قواعد البيانات القائمة فقط.
+  * `Alembic >= 1.13.0`: سلسلة ترحيلات رسمية من 11 مراجعة حتى الرأس `c5d6e7f8a9b0 (head)`. **في التثبيت الإنتاجي الجديد على PostgreSQL** يتم إنشاء الجداول عبر `Base.metadata.create_all` في دورة حياة التطبيق (`lifespan`)، بينما تُستخدم سلسلة `Alembic` لترقية قواعد البيانات القائمة فقط (يلزم تشغيل `alembic upgrade head` يدوياً عند ترقية قاعدة إنتاج قائمة لأن حاوية Docker لا تنفذه تلقائياً).
   * خدمة النسخ الاحتياطي المزدوج (`backup_service.py`): تدعم `sqlite3.backup()` و`pg_dump` (`postgresql-client-16` في Docker) مع ضغط `gzip` وفحص السلامة الآلي (`PRAGMA integrity_check` وعدد الجداول والسجلات) في `backend/backups/`.
 
 * **الأمان والمصادقة:**
@@ -68,7 +68,7 @@
 
 ## 4. هيكلة قاعدة البيانات والجداول الـ 22 الفعلية والترحيلات (Database Schema & Alembic)
 
-### 4.1 تسلسل ترحيلات Alembic (الرأس الحالي: `b4c5d6e7f8a9`)
+### 4.1 تسلسل ترحيلات Alembic (الرأس الحالي: `c5d6e7f8a9b0`)
 
 | المراجعة (`revision`) | السابق (`down_revision`) | الغرض الأساسي |
 | :--- | :--- | :--- |
@@ -81,7 +81,8 @@
 | `e1f2a3b4c5d6` | `d0e1f2a3b4c5` | إضافة `first_middle_name`, `last_name`, `id_type` في النقل البري وإنشاء جدول `transport_infants`. |
 | `f2a3b4c5d6e7` | `e1f2a3b4c5d6` | تعميم `first_middle_name` و`last_name` على الطيران والتأشيرات والجوازات + `passenger_category` في الطيران. |
 | `a3b4c5d6e7f8` | `f2a3b4c5d6e7` | إضافة عمود `issuing_office` في `passport_booking_details`. |
-| `b4c5d6e7f8a9` *(head)* | `a3b4c5d6e7f8` | إنشاء جدول سجل تغييرات أسعار الصرف `exchange_rate_history`. |
+| `b4c5d6e7f8a9` | `a3b4c5d6e7f8` | إنشاء جدول سجل تغييرات أسعار الصرف `exchange_rate_history`. |
+| `c5d6e7f8a9b0` *(head)* | `b4c5d6e7f8a9` | إضافة الفهرس الفريد الجزئي `uq_cash_shift_one_open_per_user` على `cash_shifts` لضمان وردية مفتوحة واحدة لكل مستخدم. |
 
 > **سياسة التثبيت والترقية:** في التثبيت الإنتاجي الجديد على قاعدة PostgreSQL فارغة يعتمد التطبيق على `Base.metadata.create_all` في `lifespan`؛ بينما تُستخدم سلسلة Alembic أعلاه لترقية قواعد البيانات القائمة وتدقيق سلامة المخطط (`stamp` / `downgrade` / `upgrade`).
 
@@ -122,7 +123,7 @@
 
 ## 5. المسارات البرمجية المعتمدة (Canonical REST API Endpoints)
 
-*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **69 مساراً** عبر 9 موجهات + نقطة الفحص الصحي `GET /api/health`)*
+*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **70 مساراً** عبر 9 موجهات + نقطة الفحص الصحي `GET /api/health`)*
 
 ### 5.1 الصحة والمصادقة (`/api/health` و`/api/auth`)
 
@@ -151,10 +152,11 @@
 
 ### 5.3 المالية والورديات والأستاذ العام (`/api/finance`)
 
-* `POST /api/finance/shifts/open` — فتح وردية نقدية متعددة العملات (`SH-XXXX`).
-* `GET /api/finance/shifts/active` — حالة الوردية النشطة وأرصدتها التفصيلية `balances_by_currency` لعملات `YER`, `SAR`, `USD`.
-* `POST /api/finance/shifts/close` — إغلاق الوردية وحساب الفوارق الدفترية والفعلية لكل عملة على حدة.
+* `POST /api/finance/shifts/open` — فتح وردية نقدية متعددة العملات (`SH-XXXX`)، مقيدة بفهرس فريد جزئي `uq_cash_shift_one_open_per_user` لوردية مفتوحة واحدة فقط لكل مستخدم.
+* `GET /api/finance/shifts/active` — حالة الوردية النشطة وأرصدتها التفصيلية `balances_by_currency` لعملات `YER`, `SAR`, `USD` شاملة `refunds_out`، و`main_box_funding`، و`expected_cash`، ومؤشر الوردية القديمة (`stale`, `opened_hours`).
+* `POST /api/finance/shifts/close` — إغلاق الوردية وحساب `main_box_funding = max(0, -system_balance)` و`expected_cash = max(0, system_balance)` والفارق الفعلي لكل عملة على حدة.
 * `GET /api/finance/shifts/history` — سجل الورديات السابقة.
+* `GET /api/finance/shifts/{shift_id}/summary` — ملخص الوردية المفتوحة أو المغلقة (حصيلة العملات وعدد الحركات حسب النوع وقائمة الحركات المختصرة) لصاحب الوردية أو المحاسب/المدير فقط.
 * `POST /api/finance/receipt-voucher` — سند قبض بسيط.
 * `POST /api/finance/receipt-voucher/v2` — سند قبض متعدد التخصيصات (`allocations`) باشتقاق سعر الصرف الحي من الخادم ومنع السداد الزائد وقبول الفائض الدائن.
 * `POST /api/finance/payment-voucher` — سند صرف محمي بقفل تشاؤمي وفصل القناة (`1101`/`1102`).
@@ -194,14 +196,15 @@
 12. **`Stage 6-C` (`bcb126c`, `e10c652`)**: إصلاح صياغة الترحيل `0dbfa8a9c1fc` لدعم PostgreSQL، وإضافة اختبار التحقق الشامل على PostgreSQL 16 (`test_stage6_c_postgres.py`) وربطه بوظيفة `postgres-verification` في CI.
 13. **`Stage 7-A` (`912bdf3`) (الأمان وسلامة المال)**: فحص ملكية الحجز ومنع التكرار والأقفال في `receipt-voucher/v2`، فحص رصيد الصندوق `1101-*` في الاسترداد وإلغاء السند، منع المستخدمين الافتراضيين في الإنتاج، تهريب HTML في الطباعة والتصدير، الكوكيز الآمنة عبر `COOKIE_SECURE`، والتحقق من أسعار الصرف مع سجل `ExchangeRateHistory` (`b4c5d6e7f8a9`).
 14. **`Stage 7-B` (`d272603`, `663d2ab`) (اختبار Docker الآلي + الطباعة الحرارية 210×73 مم)**: إنشاء سكربت فحص الدخان `backend/scripts/docker_smoke.py` وإضافة وظيفة `docker-smoke` في `.github/workflows/ci.yml` (تشغيل Docker Compose وفحص Trivy تحذيري + التحقق من رفض الإقلاع عند غياب `INITIAL_ADMIN_*`)، وترقية الطباعة الحرارية إلى مقاس `210mm × 73mm` مع فاصل `.ticket + .ticket` وتنسيقات `@media screen`/`@media print` ومحاذاة مربع السياسات، وإضافة `GET /api/bookings/print-batch` وتحديث `BookingPrintModal.tsx` لطباعة المستند الموحد في `iframe` واحد، مع إضافة `pypdf` في `backend/requirements-dev.txt` لاختبارات `test_stage7_b.py` في Docker وCI.
-15. **`Stage 7-B2` (تكبير الخط والشعار + سندات 210×73 مم)**: إعادة تحجيم تذاكر الحجز الحرارية (`210×73` مم، شعار `15.5mm`، قيم `9.5pt` عريض، عنوان `15pt`) وتكبير وضع `A4` (شعار `24.5mm`، قيم `12pt` عريض، عنوان `20pt`) وإزالة `flex` عن `.ticket` لمنع التداخل وملء المساحة الرأسية، وتحديث `generate_financial_voucher_html` لسندات القبض والصرف إلى مقاس `210×73` مم مع دعم تدفق التخصيصات متعددة الصفحات، والتحقق الآلي في `test_stage7_b2.py` والفحص البصري لـ 10 صور.
+15. **`Stage 7-B2` (`42a187f`) (تكبير الخط والشعار + سندات 210×73 مم)**: إعادة تحجيم تذاكر الحجز الحرارية (`210×73` مم، شعار `15.5mm`، قيم `9.5pt` عريض، عنوان `15pt`) وتكبير وضع `A4` (شعار `24.5mm`، قيم `12pt` عريض، عنوان `20pt`) وإزالة `flex` عن `.ticket` لمنع التداخل وملء المساحة الرأسية، وتحديث `generate_financial_voucher_html` لسندات القبض والصرف إلى مقاس `210×73` مم مع دعم تدفق التخصيصات متعددة الصفحات، والتحقق الآلي في `test_stage7_b2.py` والفحص البصري لـ 10 صور.
+16. **`Stage 7-C1` (الوردية الإلزامية + منع تعدد الورديات + تمويل الصندوق الرئيسي)**: فرض `require_open_shift` لجميع الأدوار والقنوات عند أي حركة مالية قبل أي كتابة، وتقييد كل مستخدم بوردية مفتوحة واحدة عبر الفهرس الجزئي `uq_cash_shift_one_open_per_user` (ترحيل `c5d6e7f8a9b0`)، واحتساب `main_box_funding` و`refunds_out` و`expected_cash` عند الإغلاق، وإضافة `GET /api/finance/shifts/{shift_id}/summary` و`stale`/`opened_hours` في `shifts/active`، وتحديث الواجهة (`useActiveShift`, `ShiftRequiredBanner`, `ShiftWidget`, ونوافذ السندات والحجوزات).
 
 ## 7. حالة الإصدار المعتمد للنظام (System Release Status)
 
-* **رقم الإصدار:** `v4.3 Print-Calibrated (Post Stage 7-B2)`
-* **المسارات النشطة:** **69 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
+* **رقم الإصدار:** `v4.4 Shift-Enforced (Post Stage 7-C1)`
+* **المسارات النشطة:** **70 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
 * **جاهزية قواعد البيانات:**
-  * **SQLite / Docker Linux:** اجتياز **36/36 اختباراً نشطاً** في `pytest -v` داخل حاوية Docker Linux (`36 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`) مع الفحص البصري للتذاكر والسندات.
+  * **SQLite / Docker Linux:** اجتياز **37/37 اختباراً نشطاً** في `pytest -v` داخل حاوية Docker Linux (`37 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`).
   * **PostgreSQL 16 (`asyncpg`):** اجتياز كامل وظيفة `postgres-verification` على `postgres:16-alpine` في GitHub Actions.
   * **فحص Docker الإنتاجي (`docker-smoke`):** وظيفة آلية في GitHub Actions للتحقق من مكدس `postgres + redis + backend + frontend (Nginx)` ورفض غياب `INITIAL_ADMIN_*` وفحص Trivy الأمني.
 * **الواجهة الأمامية:** مبنية ومختبرة بنجاح عبر `React 18` و`TypeScript` (`tsc --noEmit && vite build`) ومختبرة حياً عبر متصفح Chrome الحقيقي بدون أخطاء في Console أو استجابات `500/404` غير متوقعة.

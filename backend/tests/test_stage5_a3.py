@@ -88,7 +88,7 @@ def test_stage_5a3_alembic_multicurrency_columns():
         ver = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
         conn.close()
 
-        assert ver in ("c9d0e1f2a3b4", "d0e1f2a3b4c5", "e1f2a3b4c5d6", "f2a3b4c5d6e7", "a3b4c5d6e7f8", "b4c5d6e7f8a9"), f"Expected head b4c5d6e7f8a9, got {ver}"
+        assert ver in ("c9d0e1f2a3b4", "d0e1f2a3b4c5", "e1f2a3b4c5d6", "f2a3b4c5d6e7", "a3b4c5d6e7f8", "b4c5d6e7f8a9", "c5d6e7f8a9b0"), f"Expected head c5d6e7f8a9b0, got {ver}"
         for expected_col in (
             "starting_balance_sar",
             "starting_balance_usd",

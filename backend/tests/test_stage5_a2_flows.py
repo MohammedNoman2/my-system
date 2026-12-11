@@ -68,6 +68,8 @@ async def _run_5a2_tests():
         db.add(admin)
         await db.commit()
         await db.refresh(admin)
+        from tests.shift_test_helpers import ensure_open_shift
+        await ensure_open_shift(db, admin.id)
 
         # 1. Verify 1102-{YER,SAR,USD} bank accounts exist
         acc_codes = set(
@@ -109,7 +111,7 @@ async def _run_5a2_tests():
         ).scalar_one()
         assert rc_tx.payment_method == PaymentMethod.BANK_TRANSFER
         assert rc_tx.reference_number == "KRM-8899"
-        assert rc_tx.shift_id is None  # Bank transfer does NOT attach to cash shift
+        assert rc_tx.shift_id is not None  # Stage 7-C1 attaches all payment channels to the open shift
 
         rc_je = (
             await db.execute(
@@ -271,7 +273,7 @@ async def _run_5a2_tests():
         ).scalar_one()
         assert refund_tx.payment_method == PaymentMethod.BANK_TRANSFER
         assert refund_tx.reference_number == "REFUND-KRM-1"
-        assert refund_tx.shift_id is None
+        assert refund_tx.shift_id is not None  # Stage 7-C1 links all payment channels to the open shift
 
     await engine.dispose()
 
