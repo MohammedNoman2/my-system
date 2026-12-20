@@ -363,12 +363,21 @@ async def _run_postgres_verification():
                 hist_pg_emp = await pg_client.get("/api/settings/exchange-rates/history")
                 assert hist_pg_emp.status_code == 403, hist_pg_emp.text
 
+                # Re-login as admin because emp_login replaced session cookies on pg_client
+                adm_login2 = await pg_client.post(
+                    "/api/auth/login",
+                    json={"username": "admin", "password": "admin123"},
+                )
+                assert adm_login2.status_code == 200, adm_login2.text
+                adm_headers = {"X-CSRF-Token": adm_login2.json()["csrf_token"]}
+
                 # Stage 7-C1 on PostgreSQL: Partial unique index + main-box funding on close
                 from sqlalchemy.exc import IntegrityError
                 from app.models.cash_shift import CashShift
+                admin_id = admin.id
                 dup_shift = CashShift(
                     shift_number="SH-PG-DUP-01",
-                    user_id=admin.id,
+                    user_id=admin_id,
                     starting_balance=Decimal("0.0000"),
                     status=ShiftStatus.OPEN,
                 )
