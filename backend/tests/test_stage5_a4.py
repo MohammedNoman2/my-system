@@ -88,7 +88,7 @@ def test_stage_5a4_alembic_period_lock_column():
         ver = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
         conn.close()
 
-        assert ver in ("d0e1f2a3b4c5", "e1f2a3b4c5d6", "f2a3b4c5d6e7", "a3b4c5d6e7f8", "b4c5d6e7f8a9", "c5d6e7f8a9b0"), f"Expected head c5d6e7f8a9b0, got {ver}"
+        assert ver in ("d0e1f2a3b4c5", "e1f2a3b4c5d6", "f2a3b4c5d6e7", "a3b4c5d6e7f8", "b4c5d6e7f8a9", "c5d6e7f8a9b0", "d6e7f8a9b0c1"), f"Expected head d6e7f8a9b0c1, got {ver}"
         assert "accounting_lock_date" in cols
 
 

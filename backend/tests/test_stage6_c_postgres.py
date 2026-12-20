@@ -47,7 +47,7 @@ async def _run_postgres_verification():
     alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     alembic_cfg.set_main_option("sqlalchemy.url", PG_URL)
-    assert ScriptDirectory.from_config(alembic_cfg).get_current_head() == "c5d6e7f8a9b0"
+    assert ScriptDirectory.from_config(alembic_cfg).get_current_head() == "d6e7f8a9b0c1"
     await asyncio.to_thread(command.stamp, alembic_cfg, "head")
     await asyncio.to_thread(command.downgrade, alembic_cfg, "-1")
     await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
@@ -436,6 +436,82 @@ async def _run_postgres_verification():
                     headers=adm_headers,
                 )
                 assert reopen_pg.status_code == 201, reopen_pg.text
+
+                # Stage 7-C2 on PostgreSQL: Cross-employee postpone + financial reroute within/after 24h
+                from datetime import datetime, timezone
+                from app.models.booking import Booking as PgBooking
+
+                # Admin created b_pg_id above; employee logs in and views via /by-ticket, postpones, and reroutes
+                emp_login_c2 = await pg_client.post(
+                    "/api/auth/login",
+                    json={"username": "employee", "password": "employee123"},
+                )
+                assert emp_login_c2.status_code == 200, emp_login_c2.text
+                emp_headers_c2 = {"X-CSRF-Token": emp_login_c2.json()["csrf_token"]}
+
+                b_pg_ticket = b_pg_res.json()["ticket_number"]
+                by_t_res = await pg_client.get(f"/api/bookings/by-ticket/{b_pg_ticket}")
+                assert by_t_res.status_code == 200, by_t_res.text
+                assert "cost_price" not in by_t_res.json()
+
+                # Cross-employee postpone by employee on admin's booking
+                pp_pg = await pg_client.post(
+                    f"/api/bookings/{b_pg_id}/postpone",
+                    json={
+                        "new_travel_date": (today + timedelta(days=3)).isoformat(),
+                        "reason": "تأجيل مشترك في بوستجرس",
+                    },
+                    headers=emp_headers_c2,
+                )
+                assert pp_pg.status_code == 200, pp_pg.text
+
+                # Cross-employee financial reroute within 24h with reason >= 5 chars
+                rr_pg_in24 = await pg_client.post(
+                    f"/api/bookings/{b_pg_id}/reroute",
+                    json={
+                        "new_destination": "المكلا",
+                        "price_difference": 150,
+                        "reason": "تعديل مسار وفرق سعر ضمن 24 ساعة",
+                    },
+                    headers=emp_headers_c2,
+                )
+                assert rr_pg_in24.status_code == 200, rr_pg_in24.text
+
+                # Age booking > 24h directly on PostgreSQL
+                pg_booking_row = (await db.execute(select(PgBooking).where(PgBooking.id == b_pg_id))).scalar_one()
+                pg_booking_row.created_at = datetime.now(timezone.utc) - timedelta(hours=30)
+                await db.commit()
+
+                # Employee financial reroute after 24h -> 403
+                rr_pg_over24_emp = await pg_client.post(
+                    f"/api/bookings/{b_pg_id}/reroute",
+                    json={
+                        "new_destination": "سيئون",
+                        "price_difference": 100,
+                        "reason": "محاولة تعديل مالي بعد 24 ساعة",
+                    },
+                    headers=emp_headers_c2,
+                )
+                assert rr_pg_over24_emp.status_code == 403, rr_pg_over24_emp.text
+
+                # Accountant financial reroute after 24h -> 200 (re-login to refresh CSRF)
+                acc_login_c2 = await pg_client.post(
+                    "/api/auth/login",
+                    json={"username": "accountant", "password": "accountant123"},
+                )
+                assert acc_login_c2.status_code == 200, acc_login_c2.text
+                acc_headers_c2 = {"X-CSRF-Token": acc_login_c2.json()["csrf_token"]}
+
+                rr_pg_over24_acc = await pg_client.post(
+                    f"/api/bookings/{b_pg_id}/reroute",
+                    json={
+                        "new_destination": "سيئون",
+                        "price_difference": 100,
+                        "reason": "اعتماد المحاسب بعد 24 ساعة",
+                    },
+                    headers=acc_headers_c2,
+                )
+                assert rr_pg_over24_acc.status_code == 200, rr_pg_over24_acc.text
 
 
 def test_stage_6c_postgresql_full_verification():

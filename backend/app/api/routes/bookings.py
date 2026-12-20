@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from app.api.deps import get_current_user, require_booking_role
+from app.api.deps import get_current_user, require_booking_role, require_reroute_role
 from app.core.database import get_db
 from app.core.config import office_today
 from app.models.booking import Booking, BookingStatus, BookingType
@@ -70,14 +70,23 @@ PREFIX_MAP = {
 def format_booking_response(full_booking: Booking, role: UserRole):
     creator_name = full_booking.employee.full_name if full_booking.employee else "مدير النظام"
     creator_id = full_booking.employee_id
+    modifier_name = (
+        full_booking.last_modified_by_user.full_name
+        if getattr(full_booking, "last_modified_by_user", None)
+        else None
+    )
     if role == UserRole.EMPLOYEE:
         resp = BookingEmployeeResponse.model_validate(full_booking)
         resp.created_by_id = creator_id
         resp.created_by_name = creator_name
+        resp.last_modified_by_name = modifier_name
+        resp.last_modified_at = full_booking.last_modified_at
         return resp
     resp = BookingAdminResponse.model_validate(full_booking)
     resp.created_by_id = creator_id
     resp.created_by_name = creator_name
+    resp.last_modified_by_name = modifier_name
+    resp.last_modified_at = full_booking.last_modified_at
     return resp
 
 
@@ -544,6 +553,7 @@ async def create_booking(
         .options(
             selectinload(Booking.customer),
             selectinload(Booking.employee),
+            selectinload(Booking.last_modified_by_user),
             selectinload(Booking.supplier),
             selectinload(Booking.flight_details),
             selectinload(Booking.transport_details),
@@ -995,6 +1005,7 @@ async def search_tickets(
         .options(
             selectinload(Booking.customer),
             selectinload(Booking.employee),
+            selectinload(Booking.last_modified_by_user),
             selectinload(Booking.supplier),
             selectinload(Booking.flight_details),
             selectinload(Booking.transport_details),
@@ -1168,6 +1179,7 @@ async def list_bookings(
         .options(
             selectinload(Booking.customer),
             selectinload(Booking.employee),
+            selectinload(Booking.last_modified_by_user),
             selectinload(Booking.supplier),
             selectinload(Booking.flight_details),
             selectinload(Booking.transport_details),
@@ -1279,6 +1291,35 @@ async def print_booking_batch(
     return Response(content=html_content, media_type="text/html; charset=utf-8")
 
 
+@router.get("/by-ticket/{ticket_number}")
+async def get_booking_by_ticket(
+    ticket_number: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    clean_ticket = ticket_number.strip().upper()
+    stmt = (
+        select(Booking)
+        .where(Booking.ticket_number == clean_ticket)
+        .options(
+            selectinload(Booking.customer),
+            selectinload(Booking.employee),
+            selectinload(Booking.last_modified_by_user),
+            selectinload(Booking.supplier),
+            selectinload(Booking.flight_details),
+            selectinload(Booking.transport_details),
+            selectinload(Booking.visa_details),
+            selectinload(Booking.passport_details),
+            selectinload(Booking.parcel_details),
+        )
+    )
+    res = await db.execute(stmt)
+    booking = res.scalar_one_or_none()
+    if not booking:
+        raise HTTPException(status_code=404, detail="لا يوجد حجز بهذا الرقم")
+    return format_booking_response(booking, current_user.role)
+
+
 @router.get("/{id}")
 async def get_booking(
     id: int,
@@ -1291,6 +1332,7 @@ async def get_booking(
         .options(
             selectinload(Booking.customer),
             selectinload(Booking.employee),
+            selectinload(Booking.last_modified_by_user),
             selectinload(Booking.supplier),
             selectinload(Booking.flight_details),
             selectinload(Booking.transport_details),
@@ -1545,6 +1587,7 @@ async def postpone_booking(
     stmt = (
         select(Booking)
         .where(Booking.id == id)
+        .with_for_update()
         .options(
             selectinload(Booking.flight_details),
             selectinload(Booking.transport_details),
@@ -1556,10 +1599,6 @@ async def postpone_booking(
     booking = res.scalar_one_or_none()
     if not booking:
         raise HTTPException(status_code=404, detail="الحجز غير موجود")
-
-    if current_user.role == UserRole.EMPLOYEE and booking.employee_id != current_user.id:
-        raise HTTPException(status_code=403, detail="لا يمكنك تعديل حجز تابع لموظف آخر")
-    check_employee_24h_window(booking, current_user, "تأجيل")
 
     if booking.status == BookingStatus.CANCELLED:
         raise HTTPException(status_code=400, detail="لا يمكن تأجيل حجز ملغي")
@@ -1581,6 +1620,7 @@ async def postpone_booking(
         if target_time:
             booking.transport_details.travel_time = target_time
     else:
+        old_date = str(booking.booking_date) if booking.booking_date else ""
         booking.booking_date = datetime.combine(
             target_date, target_time or datetime.min.time(), tzinfo=timezone.utc
         )
@@ -1588,22 +1628,32 @@ async def postpone_booking(
     if data.reason:
         booking.notes = (booking.notes + " | " if booking.notes else "") + f"تأجيل الرحلة: {data.reason}"
 
+    booking.last_modified_by = current_user.id
+    booking.last_modified_at = datetime.now(timezone.utc)
+
     await log_audit_event(
         db,
         "UPDATE",
         "bookings",
         user=current_user,
         record_id=booking.id,
-        new_data={
+        old_data={
             "action": "postpone",
             "old_date": old_date,
-            "new_date": str(data.new_departure_date),
+        },
+        new_data={
+            "action": "postpone",
+            "new_date": str(target_date),
+            "new_time": str(target_time) if target_time else None,
             "reason": data.reason,
+            "original_creator_id": booking.employee_id,
+            "modified_by_id": current_user.id,
+            "is_cross_employee": booking.employee_id != current_user.id,
         },
         request=request,
     )
     await db.commit()
-    return {"message": "تم تأجيل موعد الرحلة بنجاح", "new_date": str(data.new_departure_date)}
+    return {"message": "تم تأجيل موعد الرحلة بنجاح", "new_date": str(target_date)}
 
 
 @router.post("/{id}/reroute")
@@ -1611,12 +1661,13 @@ async def reroute_booking(
     id: int,
     data: BookingRerouteRequest,
     request: Request,
-    current_user: User = Depends(require_booking_role),
+    current_user: User = Depends(require_reroute_role),
     db: AsyncSession = Depends(get_db),
 ):
     stmt = (
         select(Booking)
         .where(Booking.id == id)
+        .with_for_update()
         .options(
             selectinload(Booking.flight_details),
             selectinload(Booking.transport_details),
@@ -1630,12 +1681,29 @@ async def reroute_booking(
     if not booking:
         raise HTTPException(status_code=404, detail="الحجز غير موجود")
 
-    if current_user.role == UserRole.EMPLOYEE and booking.employee_id != current_user.id:
-        raise HTTPException(status_code=403, detail="لا يمكنك تعديل حجز تابع لموظف آخر")
-    check_employee_24h_window(booking, current_user, "تغيير مسار")
-
     if booking.status == BookingStatus.CANCELLED:
         raise HTTPException(status_code=400, detail="لا يمكن تغيير مسار حجز ملغي")
+
+    diff_val = Decimal(str(data.price_difference))
+    is_financial = diff_val != Decimal("0.00")
+    if is_financial:
+        if len((data.reason or "").strip()) < 5:
+            raise HTTPException(status_code=400, detail="سبب التعديل المالي إلزامي (5 أحرف على الأقل)")
+        if current_user.role == UserRole.EMPLOYEE and booking.created_at:
+            created_dt = booking.created_at
+            if created_dt.tzinfo is None:
+                created_dt = created_dt.replace(tzinfo=timezone.utc)
+            elapsed_hours = (datetime.now(timezone.utc) - created_dt).total_seconds() / 3600.0
+            if elapsed_hours > 24.0:
+                raise HTTPException(
+                    status_code=403,
+                    detail="التعديل المالي على الحجز بعد 24 ساعة من إنشائه يتطلب محاسباً أو مدير النظام",
+                )
+        if booking.selling_price + diff_val < Decimal("0.00"):
+            raise HTTPException(status_code=400, detail="لا يمكن أن يصبح سعر البيع سالباً بعد التعديل المالي")
+
+    old_selling_price = float(booking.selling_price)
+    old_remaining_amount = float(booking.remaining_amount)
 
     old_route = ""
     new_route = data.new_destination
@@ -1656,8 +1724,7 @@ async def reroute_booking(
         booking.parcel_details.delivery_destination = data.new_destination
 
     # Handle financial price difference with Double-Entry Journal Entry
-    diff_val = Decimal(str(data.price_difference))
-    if diff_val != Decimal("0.00"):
+    if is_financial:
         curr_str = booking.currency or "YER"
         booking.selling_price += diff_val
         booking.remaining_amount += diff_val
@@ -1697,18 +1764,32 @@ async def reroute_booking(
     if data.reason:
         booking.notes = (booking.notes + " | " if booking.notes else "") + f"تغيير المسار: {data.reason}"
 
+    booking.last_modified_by = current_user.id
+    booking.last_modified_at = datetime.now(timezone.utc)
+
     await log_audit_event(
         db,
         "UPDATE",
         "bookings",
         user=current_user,
         record_id=booking.id,
-        new_data={
+        old_data={
             "action": "reroute",
             "old_route": old_route,
+            "selling_price": old_selling_price,
+            "remaining_amount": old_remaining_amount,
+        },
+        new_data={
+            "action": "reroute",
             "new_route": new_route,
+            "selling_price": float(booking.selling_price),
+            "remaining_amount": float(booking.remaining_amount),
             "price_difference": float(diff_val),
             "reason": data.reason,
+            "original_creator_id": booking.employee_id,
+            "modified_by_id": current_user.id,
+            "is_cross_employee": booking.employee_id != current_user.id,
+            "is_financial": is_financial,
         },
         request=request,
     )

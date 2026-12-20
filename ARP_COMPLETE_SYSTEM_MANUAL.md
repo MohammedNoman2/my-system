@@ -1,7 +1,7 @@
-# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.4 — ما بعد إتمام Stage 7-C1)
+# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.5 — ما بعد إتمام Stage 7-C2)
 
-- **آخر تحديث:** `2026-12-12`
-- **الإصدار المرجعي الحالي:** `v4.4 Shift-Enforced (Post Stage 7-C1)`
+- **آخر تحديث:** `2026-12-21`
+- **الإصدار المرجعي الحالي:** `v4.5 Cross-Edit-Rules (Post Stage 7-C2)`
 - **وثائق السجل والقبول المرتبطة:** [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) | [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) | [DEV_LOG.md](file:///c:/Users/Mohammed/Desktop/my-system/DEV_LOG.md)
 
 ## Advanced Reservation Platform — منصة الحجوزات المتقدمة (عالم النقل)
@@ -19,7 +19,7 @@
 * **قاعدة البيانات والـ ORM:** `SQLAlchemy >= 2.0.28` (نمط غير متزامن بالكامل `AsyncSession`)، مع محرك `aiosqlite` للتطوير المحلي (`backend/arp.db`) و`asyncpg >= 0.29.0` لقاعدة بيانات `PostgreSQL 16` في الإنتاج (مع عزل المنافذ الداخلية `5432` و`6379` واعتماد متغيرات البيئة في `.env`).
 
 * **إدارة الترحيلات والنسخ الاحتياطي:**
-  * `Alembic >= 1.13.0`: سلسلة ترحيلات رسمية من 11 مراجعة حتى الرأس `c5d6e7f8a9b0 (head)`. **في التثبيت الإنتاجي الجديد على PostgreSQL** يتم إنشاء الجداول عبر `Base.metadata.create_all` في دورة حياة التطبيق (`lifespan`)، بينما تُستخدم سلسلة `Alembic` لترقية قواعد البيانات القائمة فقط (يلزم تشغيل `alembic upgrade head` يدوياً عند ترقية قاعدة إنتاج قائمة لأن حاوية Docker لا تنفذه تلقائياً).
+  * `Alembic >= 1.13.0`: سلسلة ترحيلات رسمية من 12 مراجعة حتى الرأس `d6e7f8a9b0c1 (head)`. **في التثبيت الإنتاجي الجديد على PostgreSQL** يتم إنشاء الجداول عبر `Base.metadata.create_all` في دورة حياة التطبيق (`lifespan`)، بينما تُستخدم سلسلة `Alembic` لترقية قواعد البيانات القائمة فقط (يلزم تشغيل `alembic upgrade head` يدوياً عند ترقية قاعدة إنتاج قائمة لأن حاوية Docker لا تنفذه تلقائياً).
   * خدمة النسخ الاحتياطي المزدوج (`backup_service.py`): تدعم `sqlite3.backup()` و`pg_dump` (`postgresql-client-16` في Docker) مع ضغط `gzip` وفحص السلامة الآلي (`PRAGMA integrity_check` وعدد الجداول والسجلات) في `backend/backups/`.
 
 * **الأمان والمصادقة:**
@@ -53,13 +53,13 @@
 
 ## 3. مصفوفة الصلاحيات والأدوار (RBAC Matrix)
 
-تُفرض الصلاحيات من الخادم عبر `backend/app/api/deps.py` (`require_admin`, `require_accountant_or_admin`, `require_booking_role`) وفي الواجهة عبر `ProtectedRoute.tsx`:
+تُفرض الصلاحيات من الخادم عبر `backend/app/api/deps.py` (`require_admin`, `require_accountant_or_admin`, `require_booking_role`, `require_reroute_role`) وفي الواجهة عبر `ProtectedRoute.tsx`:
 
 | الوحدة / الصلاحية | مدير النظام (`admin`) | المحاسب (`accountant`) | الموظف (`employee`) |
 | :--- | :--- | :--- | :--- |
 | **لوحة التحكم (`/dashboard`)** | شاملة (المبيعات، التكاليف، الأرباح، تنبيهات السفر 48س/الجوازات/الديون وواتساب) | شاملة (المبيعات، التكاليف، الأرباح، التنبيهات وواتساب) | مبيعات وحجوزات الموظف نفسه فقط بدون تكاليف أو أرباح، مع التنبيهات الخاصة بنطاقه |
 | **حقل سعر التكلفة (`cost_price`)** | متاح في الإدخال والعرض والتقارير | متاح في الإدخال والعرض والتقارير | **محذوف كلياً من استجابة الخادم (`BookingEmployeeResponse`) ومن شجرة `DOM`** |
-| **الحجوزات الخمسة (`/bookings`)** | إنشاء فردي وجماعي (`batch`/`transport-batch`)، عرض الكل، إلغاء بغرامة، تأجيل، تغيير مسار، طباعة جماعية | عرض ومراجعة الأثر المالي والقيود (لا ينشئ ولا يلغي حجوزات) | إنشاء فردي وجماعي وعرض وإلغاء وتأجيل حجوزاته الخاصة فقط (خلال 24 ساعة من الإنشاء) |
+| **الحجوزات الخمسة (`/bookings`)** | إنشاء فردي وجماعي (`batch`/`transport-batch`)، عرض الكل، إلغاء بغرامة، تأجيل، تغيير مسار، طباعة جماعية | عرض ومراجعة الأثر المالي والقيود + تنفيذ تغيير المسار المالي بعد 24 ساعة (لا ينشئ ولا يلغي حجوزات) | إنشاء فردي وجماعي، عرض حجوزاته أو البحث التام برقم التذكرة (`by-ticket`)، تأجيل وتغيير مسار غير مالي لأي حجز في أي وقت، تعديل مسار مالي خلال 24 ساعة من الإنشاء فقط وبسبب إلزامي (>=5 أحرف)، وإلغاء حجوزاته الخاصة فقط خلال 24 ساعة |
 | **السندات المالية والورديات (`/finance`)** | كامل الصلاحيات (قبض متعدد، صرف، مصروف، إلغاء سند عكسي، ورديات 3 عملات) | كامل الصلاحيات (قبض متعدد، صرف، مصروف، إلغاء سند عكسي، ورديات 3 عملات) | فتح/إغلاق ورديته النقدية متعددة العملات وإصدار سندات قبض مرتبطة بحجوزاته |
 | **العملاء (`/customers`)** | إضافة، تعديل، بحث، كشف حساب | إضافة، تعديل، بحث، كشف حساب | إضافة، بحث، عرض |
 | **الموردون (`/suppliers`)** | إضافة، تعديل، بحث، كشف حساب | إضافة، تعديل، بحث، كشف حساب | قراءة القائمة لأغراض اختيار المورد في الحجز فقط |
@@ -68,7 +68,7 @@
 
 ## 4. هيكلة قاعدة البيانات والجداول الـ 22 الفعلية والترحيلات (Database Schema & Alembic)
 
-### 4.1 تسلسل ترحيلات Alembic (الرأس الحالي: `c5d6e7f8a9b0`)
+### 4.1 تسلسل ترحيلات Alembic (الرأس الحالي: `d6e7f8a9b0c1`)
 
 | المراجعة (`revision`) | السابق (`down_revision`) | الغرض الأساسي |
 | :--- | :--- | :--- |
@@ -82,7 +82,8 @@
 | `f2a3b4c5d6e7` | `e1f2a3b4c5d6` | تعميم `first_middle_name` و`last_name` على الطيران والتأشيرات والجوازات + `passenger_category` في الطيران. |
 | `a3b4c5d6e7f8` | `f2a3b4c5d6e7` | إضافة عمود `issuing_office` في `passport_booking_details`. |
 | `b4c5d6e7f8a9` | `a3b4c5d6e7f8` | إنشاء جدول سجل تغييرات أسعار الصرف `exchange_rate_history`. |
-| `c5d6e7f8a9b0` *(head)* | `b4c5d6e7f8a9` | إضافة الفهرس الفريد الجزئي `uq_cash_shift_one_open_per_user` على `cash_shifts` لضمان وردية مفتوحة واحدة لكل مستخدم. |
+| `c5d6e7f8a9b0` | `b4c5d6e7f8a9` | إضافة الفهرس الفريد الجزئي `uq_cash_shift_one_open_per_user` على `cash_shifts` لضمان وردية مفتوحة واحدة لكل مستخدم. |
+| `d6e7f8a9b0c1` *(head)* | `c5d6e7f8a9b0` | إضافة حقلي `last_modified_by` و`last_modified_at` إلى `bookings` لتتبع التعديلات المشتركة بين الموظفين. |
 
 > **سياسة التثبيت والترقية:** في التثبيت الإنتاجي الجديد على قاعدة PostgreSQL فارغة يعتمد التطبيق على `Base.metadata.create_all` في `lifespan`؛ بينما تُستخدم سلسلة Alembic أعلاه لترقية قواعد البيانات القائمة وتدقيق سلامة المخطط (`stamp` / `downgrade` / `upgrade`).
 
@@ -123,7 +124,7 @@
 
 ## 5. المسارات البرمجية المعتمدة (Canonical REST API Endpoints)
 
-*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **70 مساراً** عبر 9 موجهات + نقطة الفحص الصحي `GET /api/health`)*
+*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **71 مساراً** عبر 9 موجهات + نقطة الفحص الصحي `GET /api/health`)*
 
 ### 5.1 الصحة والمصادقة (`/api/health` و`/api/auth`)
 
@@ -141,6 +142,7 @@
 * `POST /api/bookings/batch` — المسار الذري العام لإنشاء دفعات الحجز المتعددة (طيران بفئات تسعير، نقل بري، تأشيرات، جوازات) مع فصل العملاء المستقلين وسند قبض موحد.
 * `GET /api/bookings/unpaid` — جلب الحجوزات غير المسددة بالكامل لعميل محدد (`customer_id`).
 * `GET /api/bookings/search` — محرك البحث الموحد عن التذاكر (`q_name`, `q_number`, `q_ticket`, النوع، والحالة).
+* `GET /api/bookings/by-ticket/{ticket_number}` — البحث التام برقم التذكرة لأي مستخدم موثّق (يدعم الوصول لحجوزات الزملاء لتأجيلها/تعديل مسارها مع إخفاء `cost_price` للموظف).
 * `GET /api/bookings/` — قائمة الحجوزات مع فلاتر `booking_type`, `status_filter`, `search`.
 * `GET /api/bookings/{id}` — تفاصيل حجز محدد.
 * `GET /api/bookings/{id}/journal` — جلب قيود اليومية العامة (`JournalEntry`) المرتبطة بالحجز ورصيد العميل.
@@ -198,11 +200,12 @@
 14. **`Stage 7-B` (`d272603`, `663d2ab`) (اختبار Docker الآلي + الطباعة الحرارية 210×73 مم)**: إنشاء سكربت فحص الدخان `backend/scripts/docker_smoke.py` وإضافة وظيفة `docker-smoke` في `.github/workflows/ci.yml` (تشغيل Docker Compose وفحص Trivy تحذيري + التحقق من رفض الإقلاع عند غياب `INITIAL_ADMIN_*`)، وترقية الطباعة الحرارية إلى مقاس `210mm × 73mm` مع فاصل `.ticket + .ticket` وتنسيقات `@media screen`/`@media print` ومحاذاة مربع السياسات، وإضافة `GET /api/bookings/print-batch` وتحديث `BookingPrintModal.tsx` لطباعة المستند الموحد في `iframe` واحد، مع إضافة `pypdf` في `backend/requirements-dev.txt` لاختبارات `test_stage7_b.py` في Docker وCI.
 15. **`Stage 7-B2` (`42a187f`) (تكبير الخط والشعار + سندات 210×73 مم)**: إعادة تحجيم تذاكر الحجز الحرارية (`210×73` مم، شعار `15.5mm`، قيم `9.5pt` عريض، عنوان `15pt`) وتكبير وضع `A4` (شعار `24.5mm`، قيم `12pt` عريض، عنوان `20pt`) وإزالة `flex` عن `.ticket` لمنع التداخل وملء المساحة الرأسية، وتحديث `generate_financial_voucher_html` لسندات القبض والصرف إلى مقاس `210×73` مم مع دعم تدفق التخصيصات متعددة الصفحات، والتحقق الآلي في `test_stage7_b2.py` والفحص البصري لـ 10 صور.
 16. **`Stage 7-C1` (الوردية الإلزامية + منع تعدد الورديات + تمويل الصندوق الرئيسي)**: فرض `require_open_shift` لجميع الأدوار والقنوات عند أي حركة مالية قبل أي كتابة، وتقييد كل مستخدم بوردية مفتوحة واحدة عبر الفهرس الجزئي `uq_cash_shift_one_open_per_user` (ترحيل `c5d6e7f8a9b0`)، واحتساب `main_box_funding` و`refunds_out` و`expected_cash` عند الإغلاق، وإضافة `GET /api/finance/shifts/{shift_id}/summary` و`stale`/`opened_hours` في `shifts/active`، وتحديث الواجهة (`useActiveShift`, `ShiftRequiredBanner`, `ShiftWidget`, ونوافذ السندات والحجوزات).
+17. **`Stage 7-C2` (التعديل بين الموظفين وقاعدة التعديل المالي)**: إضافة `last_modified_by` و`last_modified_at` (ترحيل `d6e7f8a9b0c1`)، وإضافة `GET /api/bookings/by-ticket/{ticket_number}` بمطابقة تامة، وتمكين أي موظف من التأجيل وتغيير المسار غير المالي لأي حجز في أي وقت مع قفل `.with_for_update()` والتدقيق الكامل، وفرض قاعدة التعديل المالي على تغيير المسار (`require_reroute_role`، سبب إلزامي >= 5 أحرف، منع الموظف بعد 24 ساعة من الإنشاء، ومنع سعر بيع سالب) وتحديث `TicketSearchPage.tsx`.
 
 ## 7. حالة الإصدار المعتمد للنظام (System Release Status)
 
-* **رقم الإصدار:** `v4.4 Shift-Enforced (Post Stage 7-C1)`
-* **المسارات النشطة:** **70 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
+* **رقم الإصدار:** `v4.5 Cross-Edit-Rules (Post Stage 7-C2)`
+* **المسارات النشطة:** **71 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
 * **جاهزية قواعد البيانات:**
   * **SQLite / Docker Linux:** اجتياز **37/37 اختباراً نشطاً** في `pytest -v` داخل حاوية Docker Linux (`37 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`).
   * **PostgreSQL 16 (`asyncpg`):** اجتياز كامل وظيفة `postgres-verification` على `postgres:16-alpine` في GitHub Actions.

@@ -552,6 +552,8 @@ class BookingEmployeeResponse(BaseModel):
     updated_at: datetime
     created_by_id: Optional[int] = None
     created_by_name: Optional[str] = None
+    last_modified_by_name: Optional[str] = None
+    last_modified_at: Optional[datetime] = None
 
     customer: Optional[CustomerSummary] = None
     employee: Optional[UserSummary] = None
@@ -592,6 +594,8 @@ class BookingAdminResponse(BaseModel):
     updated_at: datetime
     created_by_id: Optional[int] = None
     created_by_name: Optional[str] = None
+    last_modified_by_name: Optional[str] = None
+    last_modified_at: Optional[datetime] = None
 
     customer: Optional[CustomerSummary] = None
     employee: Optional[UserSummary] = None

@@ -71,3 +71,4 @@ def require_role(allowed_roles: List[UserRole]) -> Callable:
 require_admin = require_role([UserRole.ADMIN])
 require_accountant_or_admin = require_role([UserRole.ADMIN, UserRole.ACCOUNTANT])
 require_booking_role = require_role([UserRole.ADMIN, UserRole.EMPLOYEE])
+require_reroute_role = require_role([UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.ACCOUNTANT])

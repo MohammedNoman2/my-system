@@ -119,6 +119,9 @@ export interface Booking {
   employee_id: number;
   created_by_id?: number;
   created_by_name?: string;
+  last_modified_by_name?: string | null;
+  last_modified_at?: string | null;
+  created_at?: string;
   cost_price?: number; // Omitted for employee role
   selling_price: number;
   paid_amount: number;
@@ -157,6 +160,9 @@ export interface TicketSearchItem {
   travel_time?: string | null;
   employee_id: number;
   employee_name: string;
+  last_modified_by_name?: string | null;
+  last_modified_at?: string | null;
+  created_at?: string;
   status: BookingStatus;
   selling_price: number;
   paid_amount: number;

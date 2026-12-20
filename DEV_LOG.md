@@ -1,9 +1,9 @@
 # DEV_LOG (الخريطة المعمارية ونقطة التوقف للمهندسين)
 
-## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-C1)
-- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (11 ترحيلاً حتى `c5d6e7f8a9b0 (head)`) لترقية القواعد القائمة.
+## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-C2)
+- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (12 ترحيلاً حتى `d6e7f8a9b0c1 (head)`) لترقية القواعد القائمة.
 - **حالة التحقق والإطلاق**:
-  - اجتياز **37/37 اختباراً نشطاً** داخل حاوية Docker Linux (`37 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL عند غياب `DATABASE_URL`) متضمنة اختبارات المرحلة `7-C1` بدون أي تخطٍ، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
+  - اجتياز **34/34 اختباراً نشطاً** على ويندوز (باستثناء اختبارات WeasyPrint المحلية) + التحقق الكامل عبر GitHub Actions (`backend-tests`, `postgres-verification`, `frontend-build`, `docker-smoke`)، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
   - اجتياز الاختبار الحي الشامل عبر متصفح Chrome بنسبة 100% والموثق في [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) مع السجل التاريخي الكامل للمراحل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md).
 - **الوظائف المنجزة 100%**:
   - نظام المصادقة (`HttpOnly Cookies` + `CSRF` + تقييد الدخول `10/minute` بدعم `Redis`/`memory://`) وصلاحيات الأدوار (`RBAC`) وفحص الدخان الإنتاجي الكامل لـ Docker Compose (`docker-smoke`).
@@ -422,11 +422,23 @@
 - **الاختبارات**:
   - إنشاء [test_stage7_c1.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_c1.py) و[shift_test_helpers.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/shift_test_helpers.py)، وتحديث اختبارات المرحلة السابقة لفتح وردية في الإعداد ومطابقة ربط كل القنوات بالوردية، وتحديث [test_stage6_c_postgres.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage6_c_postgres.py).
 
-## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-C1)
-- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`, `Stage 7-B2`, `Stage 7-C1`.
+## Stage 7-C2 Completed: Cross-Employee Postpone/Reroute, Financial Rule & Exact Ticket Lookup (المرحلة 7-C2 — 2026-12-21)
+- **تتبع آخر تعديل في النموذج والمخططات والترحيل** ([booking.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/models/booking.py), [schemas/booking.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/schemas/booking.py), [d6e7f8a9b0c1_stage_7c2_booking_last_modified.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/alembic/versions/d6e7f8a9b0c1_stage_7c2_booking_last_modified.py)):
+  - إضافة `last_modified_by` (FK مفهرس إلى `users.id` مع `ondelete="SET NULL"`) و`last_modified_at` (`DateTime(timezone=True)`) وعلاقة `last_modified_by_user` دون المساس بـ `employee_id` (`created_by_id`/`created_by_name`).
+  - تعميم `last_modified_by_name` و`last_modified_at` في `BookingEmployeeResponse` و`BookingAdminResponse` وتعبئتهما في `format_booking_response` مع `selectinload(Booking.last_modified_by_user)`.
+- **البحث التام برقم التذكرة وتعديل قواعد التأجيل وتغيير المسار** ([deps.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/deps.py), [routes/bookings.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/bookings.py)):
+  - إضافة `GET /api/bookings/by-ticket/{ticket_number}` قبل `GET /{id}` لأي مستخدم موثّق بمطابقة تامة (`strip().upper()`) مع احترام إخفاء `cost_price` للموظف وإرجاع `404` عند عدم الوجود أو المطابقة الجزئية.
+  - السماح لأي موظف بتأجيل حجز زميله وتغيير مساره بلا فرق سعر في أي وقت مع قفل `.with_for_update()` وتسجيل `old_data` و`new_data` (`original_creator_id`, `modified_by_id`, `is_cross_employee`)، وإصلاح إرجاع `new_date` الفعلي لحجوزات النقل.
+  - إضافة `require_reroute_role` (`ADMIN`, `EMPLOYEE`, `ACCOUNTANT`) وتطبيق قاعدة التعديل المالي (`diff_val != 0`): سبب إلزامي >= 5 أحرف، منع الموظف بعد 24 ساعة من الإنشاء (`403`)، ومنع سعر بيع سالب (`400`)، مع إبقاء `cancel_booking` و`check_employee_24h_window` دون أي تغيير.
+- **الواجهة الأمامية والاختبارات** ([TicketSearchPage.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/pages/bookings/TicketSearchPage.tsx), [test_stage7_c2.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_c2.py), [test_stage6_c_postgres.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage6_c_postgres.py)):
+  - دعم البحث التام عبر `/bookings/by-ticket/{ticket}` في صفحة البحث، وعرض `أنشأه:` و`آخر تعديل:`، وتفعيل قاعدة السبب ومنع التعديل المالي للموظف بعد 24 ساعة في نافذة تغيير المسار.
+  - ملاحظة تشغيلية للإنتاج: التثبيتات الجديدة ترث العمودين عبر `create_all`، بينما قواعد الإنتاج القائمة تحتاج تشغيل `alembic upgrade head` يدوياً.
+
+## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-C2)
+- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`, `Stage 7-B2`, `Stage 7-C1`, `Stage 7-C2`.
 - **بوابات التحقق الآلي والتوثيق**:
-  - اجتياز حزمة `pytest -v` (**37 passed, 1 skipped** داخل حاوية Docker Linux) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
-  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`؛ وتبقى ملاحظة التشغيل للإنتاج: التثبيتات الجديدة ترث الفهرس من `create_all`، بينما قواعد الإنتاج القائمة تحتاج تشغيل `alembic upgrade head` يدوياً لأن حاوية Docker الإنتاجية لا تشغّله تلقائياً.
+  - اجتياز `pytest -v` (**34 passed, 1 skipped** محلياً مع استثناء اختبارات WeasyPrint على ويندوز؛ والتحقق الكامل عبر GitHub Actions) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
+  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`.
 
 
 

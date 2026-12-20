@@ -75,9 +75,15 @@ class Booking(Base, TimestampMixin):
     cancellation_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     refund_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"), nullable=False)
 
+    last_modified_by: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    last_modified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
     # Relationships
     customer = relationship("Customer", back_populates="bookings")
     employee = relationship("User", back_populates="bookings", foreign_keys=[employee_id])
+    last_modified_by_user = relationship("User", foreign_keys=[last_modified_by])
     supplier = relationship("Supplier", back_populates="bookings")
 
     flight_details = relationship("FlightBookingDetail", back_populates="booking", uselist=False, cascade="all, delete-orphan")

@@ -29,7 +29,7 @@ import {
 import api from '../../services/api';
 import { useAuthStore } from '../../context/authStore';
 import { useUIStore } from '../../context/uiStore';
-import type { BookingStatus, BookingType, TicketSearchItem, TicketSearchResponse } from '../../types';
+import type { Booking, BookingStatus, BookingType, TicketSearchItem, TicketSearchResponse } from '../../types';
 import { Card, CardContent } from '../../components/common/Card';
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
@@ -72,6 +72,87 @@ const STATUS_BADGES: Record<BookingStatus, { label: string; className: string; i
     icon: <Ban className="w-3.5 h-3.5" />,
   },
 };
+
+function mapBookingToSearchItem(b: Booking): TicketSearchItem {
+  const passengerName =
+    b.flight_details?.passenger_name ||
+    b.transport_details?.passenger_name ||
+    b.visa_details?.applicant_name ||
+    b.passport_details?.applicant_name ||
+    b.parcel_details?.sender_name ||
+    b.customer?.name ||
+    '--';
+
+  const passengerPhone =
+    b.flight_details?.passenger_phone ||
+    b.transport_details?.passenger_phone ||
+    b.visa_details?.applicant_phone ||
+    b.passport_details?.applicant_phone ||
+    b.parcel_details?.sender_phone ||
+    b.customer?.phone_number ||
+    '';
+
+  const identityNumber =
+    b.flight_details?.passport_number ||
+    b.transport_details?.id_number ||
+    b.visa_details?.passport_number ||
+    b.passport_details?.id_number ||
+    null;
+
+  const companyName =
+    b.flight_details?.airline_company ||
+    b.transport_details?.transport_company ||
+    b.supplier?.name ||
+    '--';
+
+  let route = '--';
+  let travelDate: string | null = null;
+  let travelTime: string | null = null;
+
+  if (b.flight_details) {
+    route = `${b.flight_details.departure_airport} → ${b.flight_details.arrival_airport}`;
+    travelDate = b.flight_details.departure_date || null;
+    travelTime = b.flight_details.departure_time || null;
+  } else if (b.transport_details) {
+    route = `${b.transport_details.departure_station} → ${b.transport_details.arrival_station}`;
+    travelDate = b.transport_details.travel_date || null;
+    travelTime = b.transport_details.travel_time || null;
+  } else if (b.parcel_details) {
+    route = b.parcel_details.delivery_destination || '--';
+  } else if (b.visa_details) {
+    route = b.visa_details.visa_type || '--';
+  } else if (b.passport_details) {
+    route = b.passport_details.passport_type || '--';
+  }
+
+  return {
+    id: b.id,
+    booking_id: b.booking_id,
+    ticket_number: b.ticket_number,
+    passenger_name: passengerName,
+    passenger_phone: passengerPhone,
+    identity_number: identityNumber,
+    type: b.type,
+    company_name: companyName,
+    booking_date: b.booking_date,
+    created_at: b.created_at,
+    route,
+    travel_date: travelDate,
+    travel_time: travelTime,
+    employee_id: b.employee_id,
+    employee_name: b.created_by_name || b.employee?.full_name || 'مدير النظام',
+    last_modified_by_name: b.last_modified_by_name ?? null,
+    last_modified_at: b.last_modified_at ?? null,
+    status: b.status,
+    selling_price: Number(b.selling_price || 0),
+    paid_amount: Number(b.paid_amount || 0),
+    remaining_amount: Number(b.remaining_amount || 0),
+    currency: b.currency,
+    customer_id: b.customer_id,
+    customer_balance: b.customer?.balance ?? null,
+    notes: b.notes ?? null,
+  };
+}
 
 export function TicketSearchPage() {
   const { role } = useAuthStore();
@@ -142,6 +223,23 @@ export function TicketSearchPage() {
         setTotalCount(res.data.total || 0);
       } else {
         setIsVoucherMode(false);
+        // Exact ticket lookup when searching solely by ticket number (allows cross-employee access)
+        const cleanTicket = qTicket.trim().toUpperCase();
+        if (cleanTicket && !qName.trim() && !qNumber.trim() && selectedType === 'all' && selectedStatus === 'all') {
+          try {
+            const exactRes = await api.get<Booking>(`/bookings/by-ticket/${encodeURIComponent(cleanTicket)}`);
+            setItems([mapBookingToSearchItem(exactRes.data)]);
+            setVoucherItems([]);
+            setTotalCount(1);
+            return;
+          } catch (exactErr: any) {
+            if (exactErr?.response?.status !== 404) {
+              throw exactErr;
+            }
+            // Fallback to partial /bookings/search for the user's own bookings
+          }
+        }
+
         const params: any = { page, limit: 50 };
         if (qName.trim()) params.q_name = qName.trim();
         if (qNumber.trim()) params.q_number = qNumber.trim();
@@ -208,12 +306,17 @@ export function TicketSearchPage() {
       addToast('يرجى كتابة محطة/مطار الوصول الجديد', 'error');
       return;
     }
+    const numericDiff = Number(priceDifference) || 0;
+    if (numericDiff !== 0 && rerouteReason.trim().length < 5) {
+      addToast('سبب التعديل المالي إلزامي (5 أحرف على الأقل)', 'error');
+      return;
+    }
     setIsSubmittingReroute(true);
     try {
       await api.post(`/bookings/${rerouteTicket.id}/reroute`, {
         new_destination: newDestination.trim(),
         new_departure_station: newDeparture.trim() || null,
-        price_difference: Number(priceDifference) || 0,
+        price_difference: numericDiff,
         reason: rerouteReason.trim() || null,
       });
       addToast('تم تغيير مسار الرحلة وتسجيل قيد الفارق المالي بنجاح', 'success');
@@ -602,12 +705,22 @@ export function TicketSearchPage() {
                       {item.travel_date || '--'} {item.travel_time ? `(${item.travel_time})` : ''}
                     </td>
 
-                    {/* Column 9: Employee Name */}
+                    {/* Column 9: Employee Name & Last Modified */}
                     <td className="px-3 py-3 text-slate-700 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 text-xs">
-                        <User className="w-3.5 h-3.5 text-slate-400" />
-                        {item.employee_name || 'مدير النظام'}
-                      </span>
+                      <div className="space-y-0.5">
+                        <span className="inline-flex items-center gap-1 text-xs">
+                          <User className="w-3.5 h-3.5 text-slate-400" />
+                          أنشأه: {item.employee_name || 'مدير النظام'}
+                        </span>
+                        {item.last_modified_by_name && (
+                          <p className="text-[11px] text-amber-700">
+                            آخر تعديل: {item.last_modified_by_name}
+                            {item.last_modified_at
+                              ? ` في ${new Date(item.last_modified_at).toLocaleString('ar-EG')}`
+                              : ''}
+                          </p>
+                        )}
+                      </div>
                     </td>
 
                     {/* Column 10: Status */}
@@ -661,6 +774,17 @@ export function TicketSearchPage() {
                 <p className="text-xs text-slate-500 mt-0.5">
                   الموعد: {detailsTicket.travel_date || '--'} {detailsTicket.travel_time || ''}
                 </p>
+                <p className="text-xs text-slate-600 mt-1">
+                  أنشأه: <span className="font-semibold">{detailsTicket.employee_name || 'مدير النظام'}</span>
+                </p>
+                {detailsTicket.last_modified_by_name && (
+                  <p className="text-xs text-amber-700 mt-0.5">
+                    آخر تعديل: {detailsTicket.last_modified_by_name}
+                    {detailsTicket.last_modified_at
+                      ? ` في ${new Date(detailsTicket.last_modified_at).toLocaleString('ar-EG')}`
+                      : ''}
+                  </p>
+                )}
               </div>
 
               <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
@@ -859,7 +983,15 @@ export function TicketSearchPage() {
       )}
 
       {/* Reroute Modal */}
-      {rerouteTicket && (
+      {rerouteTicket && (() => {
+        const isFinancial = (Number(priceDifference) || 0) !== 0;
+        const createdIso = rerouteTicket.created_at || rerouteTicket.booking_date;
+        const createdMs = createdIso ? new Date(createdIso).getTime() : NaN;
+        const isOver24h = !Number.isNaN(createdMs) && Date.now() - createdMs > 24 * 3600 * 1000;
+        const employeeBlocked = role === 'employee' && isFinancial && isOver24h;
+        const reasonTooShort = isFinancial && rerouteReason.trim().length < 5;
+
+        return (
         <Modal
           isOpen={!!rerouteTicket}
           onClose={() => setRerouteTicket(null)}
@@ -874,6 +1006,15 @@ export function TicketSearchPage() {
                 المسار الحالي: <strong>{rerouteTicket.route}</strong>. في حال وجود فارق سعر إيجابي أو سلبي، سيتم توليد قيد تسوية محاسبي فوري في الأستاذ العام وتحديث رصيد العميل.
               </span>
             </div>
+
+            {employeeBlocked && (
+              <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-semibold flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>
+                  التعديل المالي على الحجز بعد 24 ساعة من إنشائه يتطلب محاسباً أو مدير النظام. (يمكنك تعديل المسار بدون فارق سعر).
+                </span>
+              </div>
+            )}
 
             <Input
               label="محطة / مطار الوصول الجديد"
@@ -902,15 +1043,21 @@ export function TicketSearchPage() {
 
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-1">
-                سبب تغيير المسار
+                سبب تغيير المسار {isFinancial && <span className="text-red-600">* (إلزامي عند وجود فارق سعر)</span>}
               </label>
               <textarea
                 rows={2}
+                required={isFinancial}
                 value={rerouteReason}
                 onChange={(e) => setRerouteReason(e.target.value)}
                 placeholder="مثال: رغبة الراكب في النزول بمحطة أخرى..."
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]"
               />
+              {reasonTooShort && (
+                <p className="text-xs text-red-600 mt-1">
+                  سبب التعديل المالي إلزامي (5 أحرف على الأقل)
+                </p>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
@@ -924,6 +1071,7 @@ export function TicketSearchPage() {
               <Button
                 type="submit"
                 variant="primary"
+                disabled={isSubmittingReroute || employeeBlocked || reasonTooShort}
                 isLoading={isSubmittingReroute}
               >
                 تأكيد التعديل والأثر المالي
@@ -931,7 +1079,8 @@ export function TicketSearchPage() {
             </div>
           </form>
         </Modal>
-      )}
+        );
+      })()}
 
       {/* Print Modal */}
       <BookingPrintModal
