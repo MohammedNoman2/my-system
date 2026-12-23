@@ -237,19 +237,22 @@ async def _run_postgres_verification():
                 assert adm_login.status_code == 200, adm_login.text
                 adm_headers = {"X-CSRF-Token": adm_login.json()["csrf_token"]}
 
+                supp_id = supp.id
                 cust_pg_a = Customer(name="عميل بوستجرس أ", phone_number="770991101", balance=Decimal("0"))
                 cust_pg_b = Customer(name="عميل بوستجرس ب", phone_number="770991102", balance=Decimal("0"))
                 db.add_all([cust_pg_a, cust_pg_b])
                 await db.commit()
                 await db.refresh(cust_pg_a)
                 await db.refresh(cust_pg_b)
+                cust_pg_a_id = cust_pg_a.id
+                cust_pg_b_id = cust_pg_b.id
 
                 b_pg_res = await pg_client.post(
                     "/api/bookings/",
                     json={
                         "type": "parcel",
-                        "customer_id": cust_pg_b.id,
-                        "supplier_id": supp.id,
+                        "customer_id": cust_pg_b_id,
+                        "supplier_id": supp_id,
                         "cost_price": 800,
                         "selling_price": 1000,
                         "paid_amount": 0,
@@ -499,7 +502,7 @@ async def _run_postgres_verification():
                     "/api/bookings/",
                     json={
                         "type": "parcel",
-                        "customer_id": cust_pg_b.id,
+                        "customer_id": cust_pg_b_id,
                         "cost_price": 0,
                         "selling_price": 600,
                         "paid_amount": 0,
@@ -550,7 +553,7 @@ async def _run_postgres_verification():
                     f"/api/bookings/{b_pg_cost_id}/costing",
                     json={
                         "cost_price": 450,
-                        "supplier_id": supp.id,
+                        "supplier_id": supp_id,
                         "reason": "اعتماد تكلفة الطرد في بوستجرس",
                     },
                     headers=acc_headers_c2,
