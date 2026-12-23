@@ -494,6 +494,34 @@ async def _run_postgres_verification():
                 )
                 assert rr_pg_over24_emp.status_code == 403, rr_pg_over24_emp.text
 
+                # Stage 7-C2.5 setup: employee creates booking with cost_price=0
+                b_pg_cost_res = await pg_client.post(
+                    "/api/bookings/",
+                    json={
+                        "type": "parcel",
+                        "customer_id": cust_pg_b.id,
+                        "cost_price": 0,
+                        "selling_price": 600,
+                        "paid_amount": 0,
+                        "currency": "YER",
+                        "payment_method": "cash",
+                        "use_credit_balance": False,
+                        "parcel_details": {
+                            "sender_name": "عميل بوستجرس ب",
+                            "sender_phone": "770991102",
+                            "receiver_name": "مستلم 7C25",
+                            "receiver_phone": "770991199",
+                            "delivery_destination": "تعز",
+                            "parcel_type": "طرد",
+                            "weight": 1.0,
+                            "shipping_date": today.isoformat(),
+                        },
+                    },
+                    headers=emp_headers_c2,
+                )
+                assert b_pg_cost_res.status_code == 201, b_pg_cost_res.text
+                b_pg_cost_id = b_pg_cost_res.json()["id"]
+
                 # Accountant financial reroute after 24h -> 200 (re-login to refresh CSRF)
                 acc_login_c2 = await pg_client.post(
                     "/api/auth/login",
@@ -512,6 +540,27 @@ async def _run_postgres_verification():
                     headers=acc_headers_c2,
                 )
                 assert rr_pg_over24_acc.status_code == 200, rr_pg_over24_acc.text
+
+                # Stage 7-C2.5 on PostgreSQL: /costing + pending_costing filter
+                pend_res = await pg_client.get("/api/bookings/search?pending_costing=true")
+                assert pend_res.status_code == 200, pend_res.text
+                assert any(i["id"] == b_pg_cost_id for i in pend_res.json()["items"])
+
+                cost_patch = await pg_client.patch(
+                    f"/api/bookings/{b_pg_cost_id}/costing",
+                    json={
+                        "cost_price": 450,
+                        "supplier_id": supp.id,
+                        "reason": "اعتماد تكلفة الطرد في بوستجرس",
+                    },
+                    headers=acc_headers_c2,
+                )
+                assert cost_patch.status_code == 200, cost_patch.text
+                assert float(cost_patch.json()["cost_price"]) == 450.0
+
+                pend_after = await pg_client.get("/api/bookings/search?pending_costing=true")
+                assert pend_after.status_code == 200
+                assert not any(i["id"] == b_pg_cost_id for i in pend_after.json()["items"])
 
 
 def test_stage_6c_postgresql_full_verification():

@@ -611,6 +611,13 @@ class BookingAdminResponse(BaseModel):
         from_attributes = True
 
 
+class BookingCostingUpdateRequest(BaseModel):
+    cost_price: Decimal
+    supplier_id: Optional[int] = None
+    supplier_name: Optional[str] = None
+    reason: str = ""
+
+
 class TicketSearchItem(BaseModel):
     id: int
     booking_id: str
@@ -630,6 +637,11 @@ class TicketSearchItem(BaseModel):
     selling_price: Decimal
     paid_amount: Decimal
     remaining_amount: Decimal
+    cost_price: Optional[Decimal] = None
+    supplier_id: Optional[int] = None
+    supplier_name: Optional[str] = None
+    last_modified_by_name: Optional[str] = None
+    last_modified_at: Optional[datetime] = None
     currency: str
     customer_id: int
     customer_balance: Optional[Decimal] = None

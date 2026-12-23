@@ -167,6 +167,9 @@ export interface TicketSearchItem {
   selling_price: number;
   paid_amount: number;
   remaining_amount: number;
+  cost_price?: number | null;
+  supplier_id?: number | null;
+  supplier_name?: string | null;
   currency: string;
   customer_id: number;
   customer_balance?: number | null;

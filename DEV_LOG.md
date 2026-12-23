@@ -1,9 +1,9 @@
 # DEV_LOG (الخريطة المعمارية ونقطة التوقف للمهندسين)
 
-## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-C2)
+## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-C2.5)
 - **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (12 ترحيلاً حتى `d6e7f8a9b0c1 (head)`) لترقية القواعد القائمة.
 - **حالة التحقق والإطلاق**:
-  - اجتياز **34/34 اختباراً نشطاً** على ويندوز (باستثناء اختبارات WeasyPrint المحلية) + التحقق الكامل عبر GitHub Actions (`backend-tests`, `postgres-verification`, `frontend-build`, `docker-smoke`)، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
+  - اجتياز **35/35 اختباراً نشطاً** على ويندوز (باستثناء اختبارات WeasyPrint المحلية) + التحقق الكامل عبر GitHub Actions (`backend-tests`, `postgres-verification`, `frontend-build`, `docker-smoke`)، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
   - اجتياز الاختبار الحي الشامل عبر متصفح Chrome بنسبة 100% والموثق في [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) مع السجل التاريخي الكامل للمراحل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md).
 - **الوظائف المنجزة 100%**:
   - نظام المصادقة (`HttpOnly Cookies` + `CSRF` + تقييد الدخول `10/minute` بدعم `Redis`/`memory://`) وصلاحيات الأدوار (`RBAC`) وفحص الدخان الإنتاجي الكامل لـ Docker Compose (`docker-smoke`).
@@ -434,11 +434,22 @@
   - دعم البحث التام عبر `/bookings/by-ticket/{ticket}` في صفحة البحث، وعرض `أنشأه:` و`آخر تعديل:`، وتفعيل قاعدة السبب ومنع التعديل المالي للموظف بعد 24 ساعة في نافذة تغيير المسار.
   - ملاحظة تشغيلية للإنتاج: التثبيتات الجديدة ترث العمودين عبر `create_all`، بينما قواعد الإنتاج القائمة تحتاج تشغيل `alembic upgrade head` يدوياً.
 
-## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-C2)
-- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`, `Stage 7-B2`, `Stage 7-C1`, `Stage 7-C2`.
+## Stage 7-C2.5 Completed: Booking Costing/Supplier Endpoint, Pending-Costing Filter & Actions Dropdown Fix (المرحلة 7-C2.5 — 2026-12-24)
+- **مسار تعديل التكلفة والمورد** ([schemas/booking.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/schemas/booking.py), [routes/bookings.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/bookings.py)):
+  - إضافة `BookingCostingUpdateRequest` وتوسيع `TicketSearchItem` بحقول `cost_price` (لغير الموظف فقط)، `supplier_id`، `supplier_name`، `last_modified_by_name`، و`last_modified_at`.
+  - إضافة `PATCH /api/bookings/{id}/costing` محمياً بـ `require_accountant_or_admin` مع قفل `.with_for_update()` دون شرط وردية مفتوحة (قيود ذمم/تكلفة فقط)، ودعم إنشاء المورد بالاسم، ومنع التعديل على الحجز الملغي أو سبب < 5 أحرف أو سعر سالب أو عملية فارغة أو تكلفة > 0 بلا مورد، وتوليد قيود متوازنة (`BOOKING_COSTING` / `COST_ADJUSTMENT`) لنفس المورد أو لمورد مختلف وإعادة احتساب `supplier.balance`، وتحديث `last_modified_by`/`last_modified_at` وسجل التدقيق.
+  - إضافة فلتر `pending_costing: bool = False` في `GET /api/bookings/search` (ممنوع على الموظف بـ `403`).
+- **الواجهة الأمامية وإصلاح قائمة الإجراءات** ([TicketSearchPage.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/pages/bookings/TicketSearchPage.tsx), [types/index.ts](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/types/index.ts)):
+  - إصلاح قصّ قائمة «عمليات إضافية» عبر `createPortal(..., document.body)` مع `position: fixed` وحساب `getBoundingClientRect()` و`openUp` والإغلاق عند التمرير/تغيير الحجم.
+  - إضافة زر الفلتر السريع «بانتظار إدخال التكلفة» وشارة «بانتظار التكلفة» ونافذة «تحديد / تعديل التكلفة والمورد» مع عرض لحظي لهامش الربح للمحاسب ومدير النظام.
+- **الاختبارات**:
+  - إنشاء [test_stage7_c2_5.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_c2_5.py) وتحديث [test_stage6_c_postgres.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage6_c_postgres.py).
+
+## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-C2.5)
+- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`, `Stage 7-B2`, `Stage 7-C1`, `Stage 7-C2`, `Stage 7-C2.5`.
 - **بوابات التحقق الآلي والتوثيق**:
-  - اجتياز `pytest -v` (**34 passed, 1 skipped** محلياً مع استثناء اختبارات WeasyPrint على ويندوز؛ والتحقق الكامل عبر GitHub Actions) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
-  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`.
+  - اجتياز `pytest -v` (**35 passed, 1 skipped** محلياً مع استثناء اختبارات WeasyPrint على ويندوز؛ والتحقق الكامل عبر GitHub Actions) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
+  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`؛ الرأس الحالي لـ Alembic هو `d6e7f8a9b0c1` (بدون ترحيل جديد).
 
 
 

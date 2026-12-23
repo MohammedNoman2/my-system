@@ -1,7 +1,7 @@
-# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.5 — ما بعد إتمام Stage 7-C2)
+# الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.6 — ما بعد إتمام Stage 7-C2.5)
 
-- **آخر تحديث:** `2026-12-21`
-- **الإصدار المرجعي الحالي:** `v4.5 Cross-Edit-Rules (Post Stage 7-C2)`
+- **آخر تحديث:** `2026-12-24`
+- **الإصدار المرجعي الحالي:** `v4.6 Costing-Endpoint (Post Stage 7-C2.5)`
 - **وثائق السجل والقبول المرتبطة:** [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) | [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) | [DEV_LOG.md](file:///c:/Users/Mohammed/Desktop/my-system/DEV_LOG.md)
 
 ## Advanced Reservation Platform — منصة الحجوزات المتقدمة (عالم النقل)
@@ -124,7 +124,7 @@
 
 ## 5. المسارات البرمجية المعتمدة (Canonical REST API Endpoints)
 
-*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **71 مساراً** عبر 9 موجهات + نقطة الفحص الصحي `GET /api/health`)*
+*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **72 مساراً** عبر 9 موجهات + نقطة الفحص الصحي `GET /api/health`)*
 
 ### 5.1 الصحة والمصادقة (`/api/health` و`/api/auth`)
 
@@ -149,6 +149,7 @@
 * `POST /api/bookings/{id}/cancel` — إلغاء الحجز وتوليد قيد عكسي محاسبي وإثبات غرامة الإلغاء (`4201`) والمسترد حسب القناة، وإرجاع `credit_applied`.
 * `POST /api/bookings/{id}/postpone` — تأجيل موعد الرحلة وتوثيق السبب في سجل التدقيق.
 * `POST /api/bookings/{id}/reroute` — تعديل مسار الرحلة وتوليد قيد تسوية لفارق السعر (`REROUTE`).
+* `PATCH /api/bookings/{id}/costing` — إدخال أو تعديل سعر التكلفة والمورد لاحقاً (للمحاسب ومدير النظام فقط، مع قيد `BOOKING_COSTING` أو `COST_ADJUSTMENT` متوازن دون شرط وردية مفتوحة).
 * `GET /api/bookings/print-batch` — طباعة دفعة حجوزات في مستند موحد (`ids` بحد أقصى 50، `mode=thermal|a4`, `format=html|pdf`) مع تطبيق صلاحيات الموظف.
 * `GET /api/bookings/{id}/print` — طباعة سند الحجز الفردي (`mode=thermal|a4`, `format=html|pdf`).
 
@@ -200,12 +201,13 @@
 14. **`Stage 7-B` (`d272603`, `663d2ab`) (اختبار Docker الآلي + الطباعة الحرارية 210×73 مم)**: إنشاء سكربت فحص الدخان `backend/scripts/docker_smoke.py` وإضافة وظيفة `docker-smoke` في `.github/workflows/ci.yml` (تشغيل Docker Compose وفحص Trivy تحذيري + التحقق من رفض الإقلاع عند غياب `INITIAL_ADMIN_*`)، وترقية الطباعة الحرارية إلى مقاس `210mm × 73mm` مع فاصل `.ticket + .ticket` وتنسيقات `@media screen`/`@media print` ومحاذاة مربع السياسات، وإضافة `GET /api/bookings/print-batch` وتحديث `BookingPrintModal.tsx` لطباعة المستند الموحد في `iframe` واحد، مع إضافة `pypdf` في `backend/requirements-dev.txt` لاختبارات `test_stage7_b.py` في Docker وCI.
 15. **`Stage 7-B2` (`42a187f`) (تكبير الخط والشعار + سندات 210×73 مم)**: إعادة تحجيم تذاكر الحجز الحرارية (`210×73` مم، شعار `15.5mm`، قيم `9.5pt` عريض، عنوان `15pt`) وتكبير وضع `A4` (شعار `24.5mm`، قيم `12pt` عريض، عنوان `20pt`) وإزالة `flex` عن `.ticket` لمنع التداخل وملء المساحة الرأسية، وتحديث `generate_financial_voucher_html` لسندات القبض والصرف إلى مقاس `210×73` مم مع دعم تدفق التخصيصات متعددة الصفحات، والتحقق الآلي في `test_stage7_b2.py` والفحص البصري لـ 10 صور.
 16. **`Stage 7-C1` (الوردية الإلزامية + منع تعدد الورديات + تمويل الصندوق الرئيسي)**: فرض `require_open_shift` لجميع الأدوار والقنوات عند أي حركة مالية قبل أي كتابة، وتقييد كل مستخدم بوردية مفتوحة واحدة عبر الفهرس الجزئي `uq_cash_shift_one_open_per_user` (ترحيل `c5d6e7f8a9b0`)، واحتساب `main_box_funding` و`refunds_out` و`expected_cash` عند الإغلاق، وإضافة `GET /api/finance/shifts/{shift_id}/summary` و`stale`/`opened_hours` في `shifts/active`، وتحديث الواجهة (`useActiveShift`, `ShiftRequiredBanner`, `ShiftWidget`, ونوافذ السندات والحجوزات).
-17. **`Stage 7-C2` (التعديل بين الموظفين وقاعدة التعديل المالي)**: إضافة `last_modified_by` و`last_modified_at` (ترحيل `d6e7f8a9b0c1`)، وإضافة `GET /api/bookings/by-ticket/{ticket_number}` بمطابقة تامة، وتمكين أي موظف من التأجيل وتغيير المسار غير المالي لأي حجز في أي وقت مع قفل `.with_for_update()` والتدقيق الكامل، وفرض قاعدة التعديل المالي على تغيير المسار (`require_reroute_role`، سبب إلزامي >= 5 أحرف، منع الموظف بعد 24 ساعة من الإنشاء، ومنع سعر بيع سالب) وتحديث `TicketSearchPage.tsx`.
+17. **`Stage 7-C2` (`e61b7e5`) (التعديل بين الموظفين وقاعدة التعديل المالي)**: إضافة `last_modified_by` و`last_modified_at` (ترحيل `d6e7f8a9b0c1`)، وإضافة `GET /api/bookings/by-ticket/{ticket_number}` بمطابقة تامة، وتمكين أي موظف من التأجيل وتغيير المسار غير المالي لأي حجز في أي وقت مع قفل `.with_for_update()` والتدقيق الكامل، وفرض قاعدة التعديل المالي على تغيير المسار (`require_reroute_role`، سبب إلزامي >= 5 أحرف، منع الموظف بعد 24 ساعة من الإنشاء، ومنع سعر بيع سالب) وتحديث `TicketSearchPage.tsx`.
+18. **`Stage 7-C2.5` (مسار التكلفة والمورد + إصلاح قائمة الإجراءات)**: إضافة `PATCH /api/bookings/{id}/costing` للمحاسب والمدير لتحديث التكلفة والمورد بقيود `BOOKING_COSTING`/`COST_ADJUSTMENT` متوازنة دون شرط وردية، وإضافة فلتر `pending_costing` في `/bookings/search`، وإصلاح قصّ قائمة «عمليات إضافية» في `TicketSearchPage.tsx` عبر `createPortal` و`position: fixed` مع نافذة التكلفة والمورد.
 
 ## 7. حالة الإصدار المعتمد للنظام (System Release Status)
 
-* **رقم الإصدار:** `v4.5 Cross-Edit-Rules (Post Stage 7-C2)`
-* **المسارات النشطة:** **71 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
+* **رقم الإصدار:** `v4.6 Costing-Endpoint (Post Stage 7-C2.5)`
+* **المسارات النشطة:** **72 مساراً برمجياً** عبر 9 موجهات + `/api/health`.
 * **جاهزية قواعد البيانات:**
   * **SQLite / Docker Linux:** اجتياز **37/37 اختباراً نشطاً** في `pytest -v` داخل حاوية Docker Linux (`37 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`).
   * **PostgreSQL 16 (`asyncpg`):** اجتياز كامل وظيفة `postgres-verification` على `postgres:16-alpine` في GitHub Actions.

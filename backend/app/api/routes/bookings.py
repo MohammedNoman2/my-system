@@ -5,7 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from app.api.deps import get_current_user, require_booking_role, require_reroute_role
+from app.api.deps import (
+    get_current_user,
+    require_accountant_or_admin,
+    require_booking_role,
+    require_reroute_role,
+)
 from app.core.database import get_db
 from app.core.config import office_today
 from app.models.booking import Booking, BookingStatus, BookingType
@@ -27,6 +32,7 @@ from app.schemas.booking import (
     BookingAdminResponse,
     BookingBatchCreate,
     BookingCancelRequest,
+    BookingCostingUpdateRequest,
     BookingCreate,
     BookingEmployeeResponse,
     BookingPostponeRequest,
@@ -995,11 +1001,18 @@ async def search_tickets(
     q_ticket: Optional[str] = Query(None, description="Search by ticket number"),
     booking_type: Optional[BookingType] = None,
     status: Optional[BookingStatus] = None,
+    pending_costing: bool = Query(False, description="Filter bookings missing cost price or supplier"),
     page: int = Query(1, ge=1),
     limit: int = Query(50, ge=1, le=200),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if pending_costing and current_user.role == UserRole.EMPLOYEE:
+        raise HTTPException(
+            status_code=403,
+            detail="هذا الفلتر متاح للمحاسب ومدير النظام فقط",
+        )
+
     stmt = (
         select(Booking)
         .options(
@@ -1017,7 +1030,7 @@ async def search_tickets(
     )
 
     # If no search criteria provided, return empty list per requirement
-    if not any([q_name, q_number, q_ticket, booking_type, status]):
+    if not any([q_name, q_number, q_ticket, booking_type, status, pending_costing]):
         return TicketSearchResponse(items=[], total=0, page=page, limit=limit)
 
     # We must outerjoin all detail tables so that WHERE clauses can filter on them
@@ -1038,6 +1051,11 @@ async def search_tickets(
         stmt = stmt.where(Booking.type == booking_type)
     if status:
         stmt = stmt.where(Booking.status == status)
+    if pending_costing:
+        stmt = stmt.where(
+            Booking.status != BookingStatus.CANCELLED,
+            or_(Booking.cost_price <= Decimal("0.00"), Booking.supplier_id.is_(None)),
+        )
 
     if q_name and q_name.strip():
         term = f"%{q_name.strip()}%"
@@ -1149,6 +1167,11 @@ async def search_tickets(
                 selling_price=b.selling_price,
                 paid_amount=b.paid_amount,
                 remaining_amount=b.remaining_amount,
+                cost_price=b.cost_price if current_user.role in (UserRole.ADMIN, UserRole.ACCOUNTANT) else None,
+                supplier_id=b.supplier_id,
+                supplier_name=b.supplier.name if b.supplier else None,
+                last_modified_by_name=b.last_modified_by_user.full_name if b.last_modified_by_user else None,
+                last_modified_at=b.last_modified_at,
                 currency=b.currency,
                 customer_id=b.customer_id,
                 customer_balance=cust_bal,
@@ -1795,6 +1818,201 @@ async def reroute_booking(
     )
     await db.commit()
     return {"message": "تم تغيير مسار الرحلة وتحديث الأثر المالي بنجاح", "new_route": new_route}
+
+
+@router.patch("/{id}/costing")
+async def update_booking_costing(
+    id: int,
+    data: BookingCostingUpdateRequest,
+    request: Request,
+    current_user: User = Depends(require_accountant_or_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(Booking)
+        .where(Booking.id == id)
+        .with_for_update()
+        .options(
+            selectinload(Booking.customer),
+            selectinload(Booking.employee),
+            selectinload(Booking.supplier),
+            selectinload(Booking.last_modified_by_user),
+        )
+    )
+    res = await db.execute(stmt)
+    booking = res.scalar_one_or_none()
+    if not booking:
+        raise HTTPException(status_code=404, detail="الحجز غير موجود")
+
+    if booking.status == BookingStatus.CANCELLED:
+        raise HTTPException(status_code=400, detail="لا يمكن تعديل تكلفة أو مورد حجز ملغي")
+
+    clean_reason = (data.reason or "").strip()
+    if len(clean_reason) < 5:
+        raise HTTPException(status_code=400, detail="سبب تعديل التكلفة أو المورد إلزامي (5 أحرف على الأقل)")
+
+    new_cost = Decimal(str(data.cost_price)).quantize(Decimal("0.01"))
+    if new_cost < Decimal("0.00"):
+        raise HTTPException(status_code=400, detail="سعر التكلفة لا يمكن أن يكون سالباً")
+
+    old_cost = Decimal(str(booking.cost_price or 0)).quantize(Decimal("0.01"))
+    old_supplier_id = booking.supplier_id
+
+    # Determine new_supplier_id
+    if data.supplier_id is not None:
+        supp_obj = await db.get(Supplier, data.supplier_id)
+        if not supp_obj:
+            raise HTTPException(status_code=404, detail="المورد غير موجود")
+        new_supplier_id = supp_obj.id
+    elif data.supplier_name and data.supplier_name.strip():
+        s_name = data.supplier_name.strip()
+        supp_res = await db.execute(
+            select(Supplier).where(func.lower(func.trim(Supplier.name)) == s_name.lower())
+        )
+        found_supp = supp_res.scalars().first()
+        if found_supp:
+            new_supplier_id = found_supp.id
+        else:
+            new_supp = Supplier(
+                name=s_name,
+                phone_number=f"77000{booking.id}",
+                service_type=booking.type.value if hasattr(booking.type, "value") else str(booking.type),
+            )
+            db.add(new_supp)
+            await db.flush()
+            await create_entity_accounts(db, "supplier", new_supp.id, new_supp.name)
+            new_supplier_id = new_supp.id
+    else:
+        new_supplier_id = old_supplier_id
+
+    if new_cost > Decimal("0.00") and not new_supplier_id:
+        raise HTTPException(status_code=400, detail="يجب تحديد المورد عند إدخال سعر تكلفة أكبر من صفر")
+
+    if new_cost == old_cost and new_supplier_id == old_supplier_id:
+        raise HTTPException(status_code=400, detail="لم يحدث أي تغيير على سعر التكلفة أو المورد")
+
+    curr = booking.currency or "YER"
+    old_booked = old_cost if (old_cost > Decimal("0.00") and old_supplier_id) else Decimal("0.00")
+    new_booked = new_cost if (new_cost > Decimal("0.00") and new_supplier_id) else Decimal("0.00")
+
+    lines_data: List[Dict] = []
+    if not (old_booked == new_booked and old_supplier_id == new_supplier_id):
+        cogs_acc = await get_account_by_code(db, f"5101-{curr}")
+        if old_supplier_id == new_supplier_id:
+            diff = (new_booked - old_booked).quantize(Decimal("0.01"))
+            if diff != Decimal("0.00") and new_supplier_id:
+                supp_ent = await db.get(Supplier, new_supplier_id)
+                supp_acc = await get_entity_account(
+                    db, "supplier", new_supplier_id, curr, supp_ent.name if supp_ent else ""
+                )
+                if diff > Decimal("0.00"):
+                    lines_data = [
+                        {"account_id": cogs_acc.id, "debit": diff, "credit": Decimal("0.0000")},
+                        {"account_id": supp_acc.id, "debit": Decimal("0.0000"), "credit": diff},
+                    ]
+                else:
+                    abs_diff = abs(diff)
+                    lines_data = [
+                        {"account_id": supp_acc.id, "debit": abs_diff, "credit": Decimal("0.0000")},
+                        {"account_id": cogs_acc.id, "debit": Decimal("0.0000"), "credit": abs_diff},
+                    ]
+        else:
+            if old_booked > Decimal("0.00") and old_supplier_id:
+                old_supp_ent = await db.get(Supplier, old_supplier_id)
+                old_supp_acc = await get_entity_account(
+                    db, "supplier", old_supplier_id, curr, old_supp_ent.name if old_supp_ent else ""
+                )
+                lines_data.append(
+                    {"account_id": old_supp_acc.id, "debit": old_booked, "credit": Decimal("0.0000")}
+                )
+            if new_booked > Decimal("0.00") and new_supplier_id:
+                new_supp_ent = await db.get(Supplier, new_supplier_id)
+                new_supp_acc = await get_entity_account(
+                    db, "supplier", new_supplier_id, curr, new_supp_ent.name if new_supp_ent else ""
+                )
+                lines_data.append(
+                    {"account_id": new_supp_acc.id, "debit": Decimal("0.0000"), "credit": new_booked}
+                )
+            diff = (new_booked - old_booked).quantize(Decimal("0.01"))
+            if diff > Decimal("0.00"):
+                lines_data.append(
+                    {"account_id": cogs_acc.id, "debit": diff, "credit": Decimal("0.0000")}
+                )
+            elif diff < Decimal("0.00"):
+                lines_data.append(
+                    {"account_id": cogs_acc.id, "debit": Decimal("0.0000"), "credit": abs(diff)}
+                )
+
+    if lines_data:
+        total_debit = sum(Decimal(str(l["debit"])) for l in lines_data)
+        total_credit = sum(Decimal(str(l["credit"])) for l in lines_data)
+        if total_debit != total_credit:
+            raise AccountingMismatchException(
+                f"قيد تسوية التكلفة غير متوازن: مدين {total_debit} != دائن {total_credit}"
+            )
+        ref_type = "BOOKING_COSTING" if old_booked == Decimal("0.00") else "COST_ADJUSTMENT"
+        je_ref = await get_next_reference_number(db, "JE")
+        await create_journal_entry(
+            session=db,
+            entry_number=je_ref,
+            reference_type=ref_type,
+            reference_id=booking.ticket_number,
+            currency=curr,
+            description=f"تسوية تكلفة/مورد الحجز {booking.ticket_number}: {clean_reason}",
+            lines_data=lines_data,
+        )
+
+    booking.cost_price = new_cost
+    booking.supplier_id = new_supplier_id
+    booking.last_modified_by = current_user.id
+    booking.last_modified_at = datetime.now(timezone.utc)
+
+    for sid in {s for s in (old_supplier_id, new_supplier_id) if s is not None}:
+        s_row = await db.get(Supplier, sid)
+        if s_row:
+            s_row.balance = await get_entity_balance(db, "supplier", sid)
+
+    await log_audit_event(
+        db,
+        "UPDATE",
+        "bookings",
+        user=current_user,
+        record_id=booking.id,
+        old_data={
+            "action": "costing_update",
+            "cost_price": float(old_cost),
+            "supplier_id": old_supplier_id,
+        },
+        new_data={
+            "action": "costing_update",
+            "cost_price": float(new_cost),
+            "supplier_id": new_supplier_id,
+            "reason": clean_reason,
+            "original_creator_id": booking.employee_id,
+            "modified_by_id": current_user.id,
+        },
+        request=request,
+    )
+    await db.commit()
+
+    refreshed_stmt = (
+        select(Booking)
+        .where(Booking.id == booking.id)
+        .execution_options(populate_existing=True)
+        .options(
+            selectinload(Booking.customer),
+            selectinload(Booking.employee),
+            selectinload(Booking.last_modified_by_user),
+            selectinload(Booking.supplier),
+            selectinload(Booking.flight_details),
+            selectinload(Booking.transport_details),
+            selectinload(Booking.visa_details),
+            selectinload(Booking.passport_details),
+            selectinload(Booking.parcel_details),
+        )
+    )
+    full_booking = (await db.execute(refreshed_stmt)).scalar_one()
+    return format_booking_response(full_booking, current_user.role)
 
 
 @router.get("/{id}/print")

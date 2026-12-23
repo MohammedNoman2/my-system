@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useTransition } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search,
   RefreshCw,
@@ -25,11 +26,12 @@ import {
   BookMarked,
   Layers,
   AlertCircle,
+  DollarSign,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuthStore } from '../../context/authStore';
 import { useUIStore } from '../../context/uiStore';
-import type { Booking, BookingStatus, BookingType, TicketSearchItem, TicketSearchResponse } from '../../types';
+import type { Booking, BookingStatus, BookingType, Supplier, TicketSearchItem, TicketSearchResponse } from '../../types';
 import { Card, CardContent } from '../../components/common/Card';
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
@@ -147,6 +149,9 @@ function mapBookingToSearchItem(b: Booking): TicketSearchItem {
     selling_price: Number(b.selling_price || 0),
     paid_amount: Number(b.paid_amount || 0),
     remaining_amount: Number(b.remaining_amount || 0),
+    cost_price: b.cost_price ?? null,
+    supplier_id: b.supplier_id ?? null,
+    supplier_name: b.supplier?.name ?? null,
     currency: b.currency,
     customer_id: b.customer_id,
     customer_balance: b.customer?.balance ?? null,
@@ -192,16 +197,42 @@ export function TicketSearchPage() {
   const [rerouteReason, setRerouteReason] = useState('');
   const [isSubmittingReroute, setIsSubmittingReroute] = useState(false);
 
-  // Dropdown menu state
-  const [activeDropdownId, setActiveDropdownId] = useState<number | null>(null);
+  // Dropdown menu state (Portal + fixed positioning to prevent overflow clipping)
+  const [dropdownMenu, setDropdownMenu] = useState<{
+    item: TicketSearchItem;
+    top: number;
+    left: number;
+    openUp: boolean;
+  } | null>(null);
+
+  // Pending Costing Filter & Modal State (Admin / Accountant only)
+  const [pendingCostingOnly, setPendingCostingOnly] = useState(false);
+  const [costingTicket, setCostingTicket] = useState<TicketSearchItem | null>(null);
+  const [suppliersList, setSuppliersList] = useState<Supplier[]>([]);
+  const [costingCostPrice, setCostingCostPrice] = useState('');
+  const [costingSupplierId, setCostingSupplierId] = useState('');
+  const [costingSupplierName, setCostingSupplierName] = useState('');
+  const [costingReason, setCostingReason] = useState('');
+  const [isSubmittingCosting, setIsSubmittingCosting] = useState(false);
 
   // Voucher Search State
   const [voucherItems, setVoucherItems] = useState<any[]>([]);
   const [isVoucherMode, setIsVoucherMode] = useState(false);
 
+  useEffect(() => {
+    if (!dropdownMenu) return;
+    const closeDropdown = () => setDropdownMenu(null);
+    window.addEventListener('scroll', closeDropdown, true);
+    window.addEventListener('resize', closeDropdown);
+    return () => {
+      window.removeEventListener('scroll', closeDropdown, true);
+      window.removeEventListener('resize', closeDropdown);
+    };
+  }, [dropdownMenu]);
+
   const fetchTickets = useCallback(async () => {
     // If all fields are empty, don't fetch and clear results
-    if (!qName.trim() && !qNumber.trim() && !qTicket.trim() && selectedType === 'all' && selectedStatus === 'all') {
+    if (!qName.trim() && !qNumber.trim() && !qTicket.trim() && selectedType === 'all' && selectedStatus === 'all' && !pendingCostingOnly) {
       setItems([]);
       setVoucherItems([]);
       setTotalCount(0);
@@ -225,7 +256,7 @@ export function TicketSearchPage() {
         setIsVoucherMode(false);
         // Exact ticket lookup when searching solely by ticket number (allows cross-employee access)
         const cleanTicket = qTicket.trim().toUpperCase();
-        if (cleanTicket && !qName.trim() && !qNumber.trim() && selectedType === 'all' && selectedStatus === 'all') {
+        if (cleanTicket && !qName.trim() && !qNumber.trim() && selectedType === 'all' && selectedStatus === 'all' && !pendingCostingOnly) {
           try {
             const exactRes = await api.get<Booking>(`/bookings/by-ticket/${encodeURIComponent(cleanTicket)}`);
             setItems([mapBookingToSearchItem(exactRes.data)]);
@@ -246,6 +277,7 @@ export function TicketSearchPage() {
         if (qTicket.trim()) params.q_ticket = qTicket.trim();
         if (selectedType !== 'all') params.booking_type = selectedType;
         if (selectedStatus !== 'all') params.status = selectedStatus;
+        if (pendingCostingOnly) params.pending_costing = true;
 
         const res = await api.get<TicketSearchResponse>('/bookings/search', { params });
         setItems(res.data.items);
@@ -254,11 +286,63 @@ export function TicketSearchPage() {
       }
     } catch (err: any) {
       console.error('Failed to load search results', err);
-      addToast('فشل تحميل نتائج البحث', 'error');
+      addToast(err.response?.data?.detail || 'فشل تحميل نتائج البحث', 'error');
     } finally {
       setIsLoading(false);
     }
-  }, [qName, qNumber, qTicket, selectedType, selectedStatus, page, addToast]);
+  }, [qName, qNumber, qTicket, selectedType, selectedStatus, pendingCostingOnly, page, addToast]);
+
+  useEffect(() => {
+    if (pendingCostingOnly) {
+      fetchTickets();
+    }
+  }, [pendingCostingOnly, fetchTickets]);
+
+  const openCostingModal = async (item: TicketSearchItem) => {
+    setCostingTicket(item);
+    setCostingCostPrice(String(item.cost_price ?? 0));
+    setCostingSupplierId(item.supplier_id ? String(item.supplier_id) : '');
+    setCostingSupplierName('');
+    setCostingReason('');
+    if (suppliersList.length === 0) {
+      try {
+        const res = await api.get<Supplier[]>('/suppliers/');
+        setSuppliersList(Array.isArray(res.data) ? res.data : []);
+      } catch (err) {
+        console.error('Failed to load suppliers list', err);
+      }
+    }
+  };
+
+  const handleCostingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!costingTicket) return;
+    const numericCost = Number(costingCostPrice);
+    if (Number.isNaN(numericCost) || numericCost < 0) {
+      addToast('سعر التكلفة لا يمكن أن يكون سالباً', 'error');
+      return;
+    }
+    if (costingReason.trim().length < 5) {
+      addToast('سبب تعديل التكلفة أو المورد إلزامي (5 أحرف على الأقل)', 'error');
+      return;
+    }
+    setIsSubmittingCosting(true);
+    try {
+      await api.patch(`/bookings/${costingTicket.id}/costing`, {
+        cost_price: numericCost,
+        supplier_id: costingSupplierId ? Number(costingSupplierId) : null,
+        supplier_name: costingSupplierId ? null : (costingSupplierName.trim() || null),
+        reason: costingReason.trim(),
+      });
+      addToast('تم تحديث التكلفة والمورد وتسجيل القيد المحاسبي بنجاح', 'success');
+      setCostingTicket(null);
+      fetchTickets();
+    } catch (err: any) {
+      addToast(err.response?.data?.detail || 'فشل تحديث التكلفة والمورد', 'error');
+    } finally {
+      setIsSubmittingCosting(false);
+    }
+  };
 
   // Fetch Journal Details for Selected Ticket
   const openDetailsModal = async (ticket: TicketSearchItem) => {
@@ -438,6 +522,26 @@ export function TicketSearchPage() {
               <option value="cancelled">ملغي</option>
             </select>
           </div>
+
+          {(role === 'admin' || role === 'accountant') && (
+            <div className="md:col-span-6 flex items-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingCostingOnly((prev) => !prev);
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-colors ${
+                  pendingCostingOnly
+                    ? 'bg-amber-100 text-amber-900 border-amber-400'
+                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-amber-50'
+                }`}
+              >
+                <DollarSign className="w-4 h-4 text-amber-600" />
+                <span>بانتظار إدخال التكلفة</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -576,90 +680,43 @@ export function TicketSearchPage() {
                           <Printer className="w-4 h-4" />
                         </button>
 
-                        {/* Operations Actions Dropdown */}
-                        <div className="relative inline-block text-right">
+                        {/* Operations Actions Dropdown (Portal + Fixed to avoid table overflow clipping) */}
+                        <div className="inline-block text-right">
                           <button
                             type="button"
-                            onClick={() =>
-                              setActiveDropdownId(activeDropdownId === item.id ? null : item.id)
-                            }
+                            onClick={(e) => {
+                              if (dropdownMenu?.item.id === item.id) {
+                                setDropdownMenu(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const openUp = window.innerHeight - rect.bottom < 220;
+                              const menuWidth = 208;
+                              const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
+                              const top = openUp ? rect.top - 4 : rect.bottom + 4;
+                              setDropdownMenu({ item, top, left, openUp });
+                            }}
                             title="عمليات إضافية"
                             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
                           >
                             <MoreVertical className="w-4 h-4" />
                           </button>
-
-                          {activeDropdownId === item.id && (
-                            <>
-                              <div
-                                className="fixed inset-0 z-30"
-                                onClick={() => setActiveDropdownId(null)}
-                              />
-                              <div className="absolute left-0 mt-1 w-44 rounded-xl bg-white shadow-xl border border-slate-100 py-1.5 z-40 text-xs font-semibold text-slate-700 animate-in fade-in">
-                                {/* Postpone */}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveDropdownId(null);
-                                    setPostponeTicket(item);
-                                    setPostponeDate(item.travel_date || '');
-                                    setPostponeTime(item.travel_time || '');
-                                    setPostponeReason('');
-                                  }}
-                                  disabled={item.status === 'cancelled'}
-                                  className="w-full text-right px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 disabled:opacity-40"
-                                >
-                                  <Calendar className="w-3.5 h-3.5 text-amber-500" />
-                                  <span>تأجيل موعد الرحلة</span>
-                                </button>
-
-                                {/* Reroute */}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveDropdownId(null);
-                                    setRerouteTicket(item);
-                                    setNewDestination('');
-                                    setNewDeparture('');
-                                    setPriceDifference(0);
-                                    setRerouteReason('');
-                                  }}
-                                  disabled={item.status === 'cancelled'}
-                                  className="w-full text-right px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 disabled:opacity-40"
-                                >
-                                  <Compass className="w-3.5 h-3.5 text-blue-500" />
-                                  <span>تغيير مسار الرحلة</span>
-                                </button>
-
-                                {/* Cancel with Refund */}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveDropdownId(null);
-                                    setCancellingBooking({
-                                      id: item.id,
-                                      ticket_number: item.ticket_number,
-                                      paid_amount: item.paid_amount,
-                                      currency: item.currency,
-                                      credit_applied: Number((item as any).credit_applied || 0),
-                                    });
-                                  }}
-                                  disabled={item.status === 'cancelled'}
-                                  className="w-full text-right px-3 py-2 hover:bg-red-50 flex items-center gap-2 text-red-600 disabled:opacity-40"
-                                >
-                                  <XCircle className="w-3.5 h-3.5 text-red-500" />
-                                  <span>إلغاء التذكرة والمحاسبة</span>
-                                </button>
-                              </div>
-                            </>
-                          )}
                         </div>
                       </div>
                     </td>
 
                     {/* Column 1: Ticket Number */}
                     <td className="px-3 py-3 font-mono font-bold text-[#1e3a8a] whitespace-nowrap">
-                      {item.ticket_number}
+                      <div className="flex flex-col items-start gap-1">
+                        <span>{item.ticket_number}</span>
+                        {(role === 'admin' || role === 'accountant') &&
+                          item.status !== 'cancelled' &&
+                          (Number(item.cost_price ?? 0) <= 0 || !item.supplier_id) && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                              بانتظار التكلفة
+                            </span>
+                          )}
+                      </div>
                     </td>
 
                     {/* Column 2: Passenger Name */}
@@ -1096,6 +1153,221 @@ export function TicketSearchPage() {
         onClose={() => setCancellingBooking(null)}
         onSuccess={fetchTickets}
       />
+
+      {/* Costing / Supplier Modal (Admin & Accountant) */}
+      {costingTicket && (() => {
+        const numericCost = Number(costingCostPrice) || 0;
+        const profitMargin = Number(costingTicket.selling_price || 0) - numericCost;
+        const reasonInvalid = costingReason.trim().length < 5;
+
+        return (
+          <Modal
+            isOpen={!!costingTicket}
+            onClose={() => setCostingTicket(null)}
+            title={`تحديد / تعديل التكلفة والمورد (${costingTicket.ticket_number})`}
+            description="تسجيل سعر التكلفة والمورد وتوليد قيد التسوية في الأستاذ العام"
+            size="md"
+          >
+            <form onSubmit={handleCostingSubmit} className="space-y-4">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">رقم التذكرة:</span>
+                  <span className="font-mono font-bold text-[#1e3a8a]">{costingTicket.ticket_number}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">سعر البيع:</span>
+                  <span className="font-bold text-slate-800">
+                    {Number(costingTicket.selling_price).toLocaleString()} {costingTicket.currency}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">هامش الربح المتوقع:</span>
+                  <span className={`font-black ${profitMargin >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                    {profitMargin.toLocaleString()} {costingTicket.currency}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1">
+                  المورد المسجّل
+                </label>
+                <select
+                  value={costingSupplierId}
+                  onChange={(e) => {
+                    setCostingSupplierId(e.target.value);
+                    if (e.target.value) setCostingSupplierName('');
+                  }}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]"
+                >
+                  <option value="">-- الإبقاء على الحالي أو إدخال اسم جديد أدناه --</option>
+                  {suppliersList.map((s) => (
+                    <option key={s.id} value={String(s.id)}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  ترك الحقل دون تغيير يُبقي المورد الحالي ({costingTicket.supplier_name || 'غير محدد'}).
+                </p>
+              </div>
+
+              {!costingSupplierId && (
+                <Input
+                  label="أو إدخال اسم مورد جديد (اختياري)"
+                  placeholder="مثال: شركة النقل الدولية"
+                  value={costingSupplierName}
+                  onChange={(e) => setCostingSupplierName(e.target.value)}
+                />
+              )}
+
+              <Input
+                label={`سعر التكلفة (${costingTicket.currency})`}
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                value={costingCostPrice}
+                onChange={(e) => setCostingCostPrice(e.target.value)}
+              />
+
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1">
+                  سبب تعديل التكلفة أو المورد <span className="text-red-600">* (5 أحرف على الأقل)</span>
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  value={costingReason}
+                  onChange={(e) => setCostingReason(e.target.value)}
+                  placeholder="مثال: اعتماد فاتورة المورد النهائية..."
+                  className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]"
+                />
+                {reasonInvalid && (
+                  <p className="text-xs text-red-600 mt-1">
+                    سبب تعديل التكلفة أو المورد إلزامي (5 أحرف على الأقل)
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setCostingTicket(null)}
+                >
+                  تراجع
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={isSubmittingCosting || reasonInvalid}
+                  isLoading={isSubmittingCosting}
+                >
+                  حفظ التكلفة والمورد
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        );
+      })()}
+
+      {/* Portal Dropdown Menu for Row Operations */}
+      {dropdownMenu &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setDropdownMenu(null)}
+            />
+            <div
+              dir="rtl"
+              style={{
+                position: 'fixed',
+                top: dropdownMenu.top,
+                left: dropdownMenu.left,
+                transform: dropdownMenu.openUp ? 'translateY(-100%)' : 'none',
+              }}
+              className="w-52 rounded-xl bg-white shadow-xl border border-slate-200 py-1.5 z-50 text-xs font-semibold text-slate-700"
+            >
+              {/* Postpone */}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = dropdownMenu.item;
+                  setDropdownMenu(null);
+                  setPostponeTicket(target);
+                  setPostponeDate(target.travel_date || '');
+                  setPostponeTime(target.travel_time || '');
+                  setPostponeReason('');
+                }}
+                disabled={dropdownMenu.item.status === 'cancelled'}
+                className="w-full text-right px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 disabled:opacity-40"
+              >
+                <Calendar className="w-3.5 h-3.5 text-amber-500" />
+                <span>تأجيل موعد الرحلة</span>
+              </button>
+
+              {/* Reroute */}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = dropdownMenu.item;
+                  setDropdownMenu(null);
+                  setRerouteTicket(target);
+                  setNewDestination('');
+                  setNewDeparture('');
+                  setPriceDifference(0);
+                  setRerouteReason('');
+                }}
+                disabled={dropdownMenu.item.status === 'cancelled'}
+                className="w-full text-right px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 disabled:opacity-40"
+              >
+                <Compass className="w-3.5 h-3.5 text-blue-500" />
+                <span>تغيير مسار الرحلة</span>
+              </button>
+
+              {/* Costing / Supplier (Admin & Accountant only) */}
+              {(role === 'admin' || role === 'accountant') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = dropdownMenu.item;
+                    setDropdownMenu(null);
+                    openCostingModal(target);
+                  }}
+                  disabled={dropdownMenu.item.status === 'cancelled'}
+                  className="w-full text-right px-3 py-2 hover:bg-amber-50 flex items-center gap-2 text-amber-800 disabled:opacity-40"
+                >
+                  <DollarSign className="w-3.5 h-3.5 text-amber-600" />
+                  <span>تحديد / تعديل التكلفة والمورد</span>
+                </button>
+              )}
+
+              {/* Cancel with Refund */}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = dropdownMenu.item;
+                  setDropdownMenu(null);
+                  setCancellingBooking({
+                    id: target.id,
+                    ticket_number: target.ticket_number,
+                    paid_amount: target.paid_amount,
+                    currency: target.currency,
+                    credit_applied: Number((target as any).credit_applied || 0),
+                  });
+                }}
+                disabled={dropdownMenu.item.status === 'cancelled'}
+                className="w-full text-right px-3 py-2 hover:bg-red-50 flex items-center gap-2 text-red-600 disabled:opacity-40"
+              >
+                <XCircle className="w-3.5 h-3.5 text-red-500" />
+                <span>إلغاء التذكرة والمحاسبة</span>
+              </button>
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 }
