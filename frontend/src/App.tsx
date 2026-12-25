@@ -37,7 +37,7 @@ export function App() {
         >
           <Route path="/dashboard" element={<DashboardPage />} />
 
-          {/* Bookings & Unified Ticket Management: Admin & Employee */}
+          {/* Bookings: Admin & Employee | Unified Ticket Search: Admin, Employee & Accountant */}
           <Route
             path="/bookings"
             element={
@@ -49,7 +49,7 @@ export function App() {
           <Route
             path="/dashboard/tickets/search"
             element={
-              <ProtectedRoute allowedRoles={['admin', 'employee']}>
+              <ProtectedRoute allowedRoles={['admin', 'employee', 'accountant']}>
                 <TicketSearchPage />
               </ProtectedRoute>
             }
@@ -57,7 +57,7 @@ export function App() {
           <Route
             path="/tickets/search"
             element={
-              <ProtectedRoute allowedRoles={['admin', 'employee']}>
+              <ProtectedRoute allowedRoles={['admin', 'employee', 'accountant']}>
                 <TicketSearchPage />
               </ProtectedRoute>
             }

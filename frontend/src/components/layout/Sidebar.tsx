@@ -108,7 +108,8 @@ export function Sidebar() {
     role ? item.allowedRoles.includes(role) : false
   );
 
-  const canManageTickets = role === 'admin' || role === 'employee';
+  const canCreateBookings = role === 'admin' || role === 'employee';
+  const canManageTickets = role === 'admin' || role === 'employee' || role === 'accountant';
 
   return (
     <>
@@ -205,21 +206,23 @@ export function Sidebar() {
 
               {ticketsMenuOpen && (
                 <div className="pr-6 pl-2 space-y-1 py-1 bg-slate-900/30 rounded-lg border-r-2 border-blue-500/60 my-1">
-                  <NavLink
-                    to="/bookings"
-                    onClick={() => setSidebarOpen(false)}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors',
-                        isActive && !location.pathname.includes('/search')
-                          ? 'bg-blue-600/30 text-white font-bold'
-                          : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                      )
-                    }
-                  >
-                    <PlusCircle className="w-3.5 h-3.5 text-blue-400" />
-                    <span>حجز جديد (النماذج الموحدة)</span>
-                  </NavLink>
+                  {canCreateBookings && (
+                    <NavLink
+                      to="/bookings"
+                      onClick={() => setSidebarOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors',
+                          isActive && !location.pathname.includes('/search')
+                            ? 'bg-blue-600/30 text-white font-bold'
+                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                        )
+                      }
+                    >
+                      <PlusCircle className="w-3.5 h-3.5 text-blue-400" />
+                      <span>حجز جديد (النماذج الموحدة)</span>
+                    </NavLink>
+                  )}
                   <NavLink
                     to="/dashboard/tickets/search"
                     onClick={() => setSidebarOpen(false)}
