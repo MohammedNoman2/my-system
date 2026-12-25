@@ -61,9 +61,11 @@ async def _run_postgres_verification():
     from app.models.financial import EntityType, PaymentMethod
     from app.models.supplier import Supplier
     from app.models.user import User
-    from app.schemas.booking import BookingCancelRequest, BookingCreate, FlightDetailCreate
+    from app.schemas.booking import BookingCreate, FlightDetailCreate
+    from app.schemas.cancellation_request import CancellationCancelNowCreate, CancellationDisburseRequest
     from app.schemas.financial import ReceiptVoucherCreate
-    from app.api.routes.bookings import cancel_booking, create_booking
+    from app.api.routes.bookings import create_booking
+    from app.api.routes.cancellation_requests import cancel_booking_now_admin, disburse_cancellation_request
     from app.api.routes.dashboard import get_dashboard_alerts, get_dashboard_summary
     from app.api.routes.finance import create_receipt_voucher
     from app.api.routes.reports import ReportFilter, generate_report
@@ -167,19 +169,25 @@ async def _run_postgres_verification():
             )
             assert rv["transaction_id"].startswith("RC-")
 
-            # 8. Cancel booking
-            cancelled = await cancel_booking(
+            # 8. Cancel booking via Stage 7-C3 workflow (cancel-now + disburse)
+            cr_pg_init = await cancel_booking_now_admin(
                 flight.id,
-                BookingCancelRequest(
+                CancellationCancelNowCreate(
                     reason="اختبار PG",
-                    refund_amount=Decimal("80.00"),
-                    payment_method=PaymentMethod.CASH,
+                    proposed_refund=Decimal("80.00"),
                 ),
                 req,
                 admin,
                 db,
             )
-            assert "message" in cancelled
+            disb_pg_init = await disburse_cancellation_request(
+                cr_pg_init.id,
+                CancellationDisburseRequest(payment_method=PaymentMethod.CASH),
+                req,
+                admin,
+                db,
+            )
+            assert disb_pg_init.status.value == "completed"
 
             # 9. Close shift
             closed = await close_shift(
