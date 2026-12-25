@@ -73,6 +73,10 @@ def upgrade() -> None:
         op.create_index("ix_cancellation_requests_request_number", "cancellation_requests", ["request_number"], unique=True)
         op.create_index("ix_cancellation_requests_booking_id", "cancellation_requests", ["booking_id"], unique=False)
         op.create_index("ix_cancellation_requests_status", "cancellation_requests", ["status"], unique=False)
+
+    inspector = sa.inspect(conn)
+    existing_indexes = {idx["name"] for idx in inspector.get_indexes("cancellation_requests")}
+    if "uq_cancellation_one_open_per_booking" not in existing_indexes:
         op.create_index(
             "uq_cancellation_one_open_per_booking",
             "cancellation_requests",

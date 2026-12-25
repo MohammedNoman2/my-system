@@ -6,6 +6,8 @@
 import argparse
 import http.cookiejar
 import json
+import os
+import subprocess
 import sys
 import time
 import urllib.error
@@ -124,6 +126,43 @@ def main() -> None:
         print(f"[نجاح 6/6] رفض الوصول بدون كوكيز بالرمز {err.code}.", flush=True)
     except Exception as exc:
         _fail(f"خطأ غير متوقع عند اختبار رفض الوصول بدون كوكيز: {exc}")
+
+    # 7. التحقق من مطابقة alembic_version في PostgreSQL لرأس المشروع
+    print("[7/7] التحقق من مطابقة alembic_version في PostgreSQL لرأس المشروع...", flush=True)
+    expected_head = os.getenv("ARP_EXPECTED_ALEMBIC_HEAD", "e7f8a9b0c1d2").strip()
+    try:
+        pg_user = os.getenv("POSTGRES_USER", "arp_user")
+        pg_db = os.getenv("POSTGRES_DB", "arp_db")
+        proc = subprocess.run(
+            [
+                "docker",
+                "compose",
+                "exec",
+                "-T",
+                "postgres",
+                "psql",
+                "-U",
+                pg_user,
+                "-d",
+                pg_db,
+                "-tAc",
+                "SELECT version_num FROM alembic_version;",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        if proc.returncode != 0:
+            _fail(f"فشل الاستعلام عن alembic_version في PostgreSQL: {proc.stderr.strip()}")
+        actual_version = (proc.stdout or "").strip()
+        if actual_version != expected_head:
+            _fail(
+                f"رأس alembic_version في PostgreSQL ({actual_version!r}) لا يطابق الرأس المتوقع ({expected_head!r})."
+            )
+        print(f"[نجاح 7/7] رأس alembic_version في PostgreSQL مطابق تماماً: {actual_version}.", flush=True)
+    except Exception as exc:
+        _fail(f"خطأ أثناء التحقق من alembic_version: {exc}")
 
     print("اكتملت جميع فحوصات docker_smoke بنجاح بنسبة 100%.", flush=True)
 

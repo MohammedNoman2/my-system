@@ -1,7 +1,7 @@
 # الوثيقة الهندسية والمرجعية الشاملة لنظام ARP (الإصدار الموحّد 4.7 — ما بعد إتمام Stage 7-C3)
 
 - **آخر تحديث:** `2026-12-25`
-- **الإصدار المرجعي الحالي:** `v4.7 Cancellation-Workflow (Post Stage 7-C3)`
+- **الإصدار المرجعي الحالي:** `v4.7.1 Auto-Migrate & Cancel-Audit (Post Stage 7-C3.1)`
 - **وثائق السجل والقبول المرتبطة:** [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md) | [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) | [DEV_LOG.md](file:///c:/Users/Mohammed/Desktop/my-system/DEV_LOG.md)
 
 ## Advanced Reservation Platform — منصة الحجوزات المتقدمة (عالم النقل)
@@ -19,7 +19,7 @@
 * **قاعدة البيانات والـ ORM:** `SQLAlchemy >= 2.0.28` (نمط غير متزامن بالكامل `AsyncSession`)، مع محرك `aiosqlite` للتطوير المحلي (`backend/arp.db`) و`asyncpg >= 0.29.0` لقاعدة بيانات `PostgreSQL 16` في الإنتاج (مع عزل المنافذ الداخلية `5432` و`6379` واعتماد متغيرات البيئة في `.env`).
 
 * **إدارة الترحيلات والنسخ الاحتياطي:**
-  * `Alembic >= 1.13.0`: سلسلة ترحيلات رسمية من 13 مراجعة حتى الرأس `e7f8a9b0c1d2 (head)`. **في التثبيت الإنتاجي الجديد على PostgreSQL** يتم إنشاء الجداول عبر `Base.metadata.create_all` في دورة حياة التطبيق (`lifespan`)، بينما تُستخدم سلسلة `Alembic` لترقية قواعد البيانات القائمة فقط (يلزم تشغيل `alembic upgrade head` يدوياً عند ترقية قاعدة إنتاج قائمة لأن حاوية Docker لا تنفذه تلقائياً).
+  * `Alembic >= 1.13.0`: سلسلة ترحيلات رسمية من 13 مراجعة حتى الرأس `e7f8a9b0c1d2 (head)`. **ابتداءً من `v4.7.1` (`Stage 7-C3.1`)** تنفّذ حاوية الإنتاج سكربت `backend/scripts/migrate_on_start.py` تلقائياً قبل إقلاع `uvicorn` (`CMD ["sh", "-c", "python scripts/migrate_on_start.py && exec uvicorn ..."]`)، ولم يعد الأمر اليدوي `alembic upgrade head` مطلوباً عند النشر. يعالج السكربت 3 حالات آمنة تحت قفل استشاري على PostgreSQL (`pg_advisory_lock`): (1) **قاعدة فارغة:** `Base.metadata.create_all` ثم `alembic stamp head`؛ (2) **قاعدة مختومة أقدم:** نسخة احتياطية إلزامية على PostgreSQL (`create_database_backup` — يتوقف الترحيل إن فشلت) ثم `alembic upgrade head`؛ (3) **قاعدة قديمة غير مختومة:** اكتشاف خط الأساس عبر `REVISION_MARKERS` (أحدث مراجعة تتحقق علامتها وجميع الأقدم منها بدءاً من `b7c8d9e0f1a2`)، وإن لم تتحقق `b7c8d9e0f1a2` يُرفض الإقلاع دون أي تعديل، وإلا نسخة احتياطية ثم `stamp` ثم `upgrade head`. للطوارئ فقط يمكن تخطيه عبر `ARP_SKIP_AUTO_MIGRATE=1`.
   * خدمة النسخ الاحتياطي المزدوج (`backup_service.py`): تدعم `sqlite3.backup()` و`pg_dump` (`postgresql-client-16` في Docker) مع ضغط `gzip` وفحص السلامة الآلي (`PRAGMA integrity_check` وعدد الجداول والسجلات) في `backend/backups/`.
 
 * **الأمان والمصادقة:**
@@ -212,7 +212,7 @@
 
 ## 7. حالة الإصدار المعتمد للنظام (System Release Status)
 
-* **رقم الإصدار:** `v4.7 Cancellation-Workflow (Post Stage 7-C3)`
+* **رقم الإصدار:** `v4.7.1 Auto-Migrate & Cancel-Audit (Post Stage 7-C3.1)`
 * **المسارات النشطة:** **81 مساراً برمجياً** عبر 10 موجهات + `/api/health`.
 * **جاهزية قواعد البيانات:**
   * **SQLite / Docker Linux:** اجتياز **37/37 اختباراً نشطاً** في `pytest -v` داخل حاوية Docker Linux (`37 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`).

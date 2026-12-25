@@ -277,12 +277,34 @@ async def approve_cancellation_request(
     if not booking:
         raise HTTPException(status_code=404, detail="الحجز المرتبط بالطلب غير موجود")
 
+    prev_booking_status = booking.status.value if hasattr(booking.status, "value") else str(booking.status)
+    prev_booking_paid = float(booking.paid_amount or 0)
+
     await execute_booking_cancellation(
         db,
         booking,
         approved_refund=approved_dec,
         reason=req_row.reason,
         requested_by_id=req_row.requested_by,
+    )
+
+    await log_audit_event(
+        db,
+        "UPDATE",
+        "bookings",
+        user=current_user,
+        record_id=booking.id,
+        old_data={"status": prev_booking_status, "paid": prev_booking_paid},
+        new_data={
+            "action": "cancel",
+            "status": "cancelled",
+            "refund_amount": float(approved_dec),
+            "cancellation_request": req_row.request_number,
+            "requested_by_id": req_row.requested_by,
+            "approved_by_id": current_user.id,
+            "is_self_approved": is_self,
+        },
+        request=request,
     )
 
     now = datetime.now(timezone.utc)
@@ -495,6 +517,9 @@ async def cancel_booking_now_admin(
     if existing_open:
         raise HTTPException(status_code=400, detail="يوجد طلب إلغاء مفتوح على هذا الحجز")
 
+    prev_booking_status = booking.status.value if hasattr(booking.status, "value") else str(booking.status)
+    prev_booking_paid = float(booking.paid_amount or 0)
+
     await execute_booking_cancellation(
         db,
         booking,
@@ -504,6 +529,24 @@ async def cancel_booking_now_admin(
     )
 
     cr_num = await get_next_reference_number(db, "CR")
+    await log_audit_event(
+        db,
+        "UPDATE",
+        "bookings",
+        user=current_user,
+        record_id=booking.id,
+        old_data={"status": prev_booking_status, "paid": prev_booking_paid},
+        new_data={
+            "action": "cancel",
+            "status": "cancelled",
+            "refund_amount": float(approved_dec),
+            "cancellation_request": cr_num,
+            "requested_by_id": current_user.id,
+            "approved_by_id": current_user.id,
+            "is_self_approved": True,
+        },
+        request=request,
+    )
     now = datetime.now(timezone.utc)
     final_status = (
         CancellationStatus.COMPLETED

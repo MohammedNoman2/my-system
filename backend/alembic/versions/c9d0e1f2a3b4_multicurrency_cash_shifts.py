@@ -41,12 +41,23 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("cash_shifts", schema=None) as batch_op:
-        batch_op.drop_column("difference_usd")
-        batch_op.drop_column("difference_sar")
-        batch_op.drop_column("ending_balance_actual_usd")
-        batch_op.drop_column("ending_balance_actual_sar")
-        batch_op.drop_column("ending_balance_system_usd")
-        batch_op.drop_column("ending_balance_system_sar")
-        batch_op.drop_column("starting_balance_usd")
-        batch_op.drop_column("starting_balance_sar")
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if not inspector.has_table("cash_shifts"):
+        return
+    existing_cols = {c["name"] for c in inspector.get_columns("cash_shifts")}
+    cols_to_drop = [
+        "difference_usd",
+        "difference_sar",
+        "ending_balance_actual_usd",
+        "ending_balance_actual_sar",
+        "ending_balance_system_usd",
+        "ending_balance_system_sar",
+        "starting_balance_usd",
+        "starting_balance_sar",
+    ]
+    missing = [c for c in cols_to_drop if c in existing_cols]
+    if missing:
+        with op.batch_alter_table("cash_shifts", schema=None) as batch_op:
+            for col_name in missing:
+                batch_op.drop_column(col_name)

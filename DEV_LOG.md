@@ -483,3 +483,16 @@
   - ربط بطاقات KPI الثلاث في `FinancePage.tsx` بملخص الخادم، وإضافة زر **«طباعة»** (`Printer`) لسندات القبض (`RC`) والصرف (`PY`) بمقاس `210×73 مم`.
 - **الاختبارات والتحقق**:
   - إضافة `backend/tests/test_stage7_c3_polish.py` واجتياز `py_compile` و`npx tsc --noEmit` و`npm run build` و`UTF-8 BOM` (`0` ملفات).
+
+
+## Stage 7-C3.1 Completed: Safe Auto-Migration on Container Start & Restore Booking Audit on Cancellation (2026-12-25)
+- **سكربت الترحيل التلقائي (`backend/scripts/migrate_on_start.py`) وحاوية الإنتاج (`backend/Dockerfile`)**:
+  - يعمل كخطوة مستقلة قبل `uvicorn` (`CMD ["sh", "-c", "python scripts/migrate_on_start.py && exec uvicorn main:app --host 0.0.0.0 --port 8000"]`) دون تعديل `lifespan`.
+  - يعالج الحالات الثلاث تحت قفل `pg_advisory_lock` على PostgreSQL: قاعدة فارغة (`create_all` + `stamp head`)، قاعدة مختومة أقدم (نسخة احتياطية إلزامية على PG + `upgrade head`)، وقاعدة قديمة غير مختومة (`REVISION_MARKERS` من `b7c8d9e0f1a2` حتى `e7f8a9b0c1d2`؛ رفض الإقلاع عند أقدم من `b7c8d9e0f1a2`؛ نسخة احتياطية + `stamp` + `upgrade head`).
+  - يدعم متغير الطوارئ الاختياري `ARP_SKIP_AUTO_MIGRATE=1`، وتمديد `backend/scripts/docker_smoke.py` للتحقق من مطابقة `alembic_version` في PostgreSQL لرأس المشروع (`e7f8a9b0c1d2`).
+- **جعل الترحيلات آمنة للتكرار بالكامل**:
+  - إضافة حراسة وجود الفهارس في `e7f8a9b0c1d2` وتحديث حراسات `downgrade()` في `c9d0e1f2a3b4` و`d0e1f2a3b4c5`؛ رأس Alembic ثابت عند `e7f8a9b0c1d2`.
+- **استعادة تدقيق الحجز عند الإلغاء (`cancellation_requests.py`)**:
+  - إضافة `log_audit_event(db, "UPDATE", "bookings", ...)` في مساري الاعتماد (`approve`) والإلغاء الفوري (`cancel-now`) بعد `execute_booking_cancellation` مع التقاط الحالة والمدفوع السابقَين.
+- **الاختبارات**:
+  - إضافة `backend/tests/test_stage7_c31.py` (10 اختبارات كاملة) وتوسيع `backend/tests/test_stage6_c_postgres.py` لاختبار `migrate_on_start` على PostgreSQL الفعلي.

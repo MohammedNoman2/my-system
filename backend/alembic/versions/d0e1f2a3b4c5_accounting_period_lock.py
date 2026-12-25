@@ -32,5 +32,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("settings", schema=None) as batch_op:
-        batch_op.drop_column("accounting_lock_date")
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if not inspector.has_table("settings"):
+        return
+    cols = {c["name"] for c in inspector.get_columns("settings")}
+    if "accounting_lock_date" in cols:
+        with op.batch_alter_table("settings", schema=None) as batch_op:
+            batch_op.drop_column("accounting_lock_date")

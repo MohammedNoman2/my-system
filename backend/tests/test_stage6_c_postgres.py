@@ -668,3 +668,41 @@ async def _run_postgres_verification():
 
 def test_stage_6c_postgresql_full_verification():
     asyncio.run(_run_postgres_verification())
+
+    # Stage 7-C3.1: اختبار سكربت الترحيل التلقائي على PostgreSQL الفعلي (خارج حلقة asyncio)
+    pg_url = os.getenv("TEST_POSTGRES_URL")
+    if not pg_url:
+        return
+
+    from scripts.migrate_on_start import TARGET_HEAD_REVISION, run_migrations_on_start
+
+    async def _prepare_unstamped_missing_cols() -> None:
+        eng = create_async_engine(pg_url, echo=False)
+        try:
+            async with eng.begin() as conn:
+                await conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+                await conn.execute(text("ALTER TABLE bookings DROP COLUMN IF EXISTS last_modified_at"))
+                await conn.execute(text("ALTER TABLE bookings DROP COLUMN IF EXISTS last_modified_by"))
+        finally:
+            await eng.dispose()
+
+    async def _verify_restored() -> tuple[list[str], set[str]]:
+        eng = create_async_engine(pg_url, echo=False)
+        try:
+            async with eng.connect() as conn:
+                revs = [r[0] for r in (await conn.execute(text("SELECT version_num FROM alembic_version"))).fetchall()]
+                cols_rows = await conn.execute(
+                    text("SELECT column_name FROM information_schema.columns WHERE table_name = 'bookings'")
+                )
+                cols = {r[0] for r in cols_rows.fetchall()}
+                return revs, cols
+        finally:
+            await eng.dispose()
+
+    asyncio.run(_prepare_unstamped_missing_cols())
+    result = run_migrations_on_start(pg_url, backup=False)
+    assert result["baseline"] == "c5d6e7f8a9b0", f"Expected baseline c5d6e7f8a9b0, got {result}"
+    assert result["head"] == TARGET_HEAD_REVISION
+    revs, cols = asyncio.run(_verify_restored())
+    assert revs == [TARGET_HEAD_REVISION], f"Unexpected alembic_version on PG: {revs}"
+    assert "last_modified_by" in cols and "last_modified_at" in cols
