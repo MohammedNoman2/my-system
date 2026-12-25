@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from 'lucide-react';
 import { useUIStore, type ToastItem } from '../../context/uiStore';
 import { cn } from '../../utils/cn';
+import { normalizeErrorMessage } from '../../utils/errorMessage';
 
 export interface ToastProps {
   toast: ToastItem;
@@ -32,7 +33,7 @@ export function Toast({ toast }: ToastProps) {
       )}
     >
       {icons[toast.type]}
-      <p className="flex-1 text-sm font-medium leading-relaxed">{toast.message}</p>
+      <p className="flex-1 text-sm font-medium leading-relaxed">{normalizeErrorMessage(toast.message)}</p>
       <button
         onClick={() => removeToast(toast.id)}
         className="rounded-lg p-1 text-slate-400 hover:bg-black/5 hover:text-slate-700 transition-colors"

@@ -20,6 +20,7 @@ import {
 import api from '../../services/api';
 import { useSettingsStore } from '../../context/settingsStore';
 import { useUIStore } from '../../context/uiStore';
+import { normalizeErrorMessage } from '../../utils/errorMessage';
 import type { OfficeSettings, ExchangeRate, User } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/common/Card';
 import { Spinner } from '../../components/common/Spinner';
@@ -242,7 +243,7 @@ export function SettingsPage() {
       setIsRateModalOpen(false);
       fetchRates();
     } catch (err: any) {
-      addToast(err.response?.data?.detail || 'فشل تحديث سعر الصرف', 'error');
+      addToast(normalizeErrorMessage(err.response?.data?.detail, 'فشل تحديث سعر الصرف'), 'error');
     }
   };
 
