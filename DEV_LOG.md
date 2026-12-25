@@ -468,3 +468,18 @@
 
 
 
+
+
+## Stage 7-C3-Polish Completed: Web Cairo Font URLs, Arabic Yup Errors, Escape on Portal Menu, Server-Side Finance KPI & Print Button (2026-12-25)
+- **مسارات خطوط `Cairo` للويب في معاينة HTML (`backend/main.py`, `frontend/nginx.conf`, `print_service.py`, `bookings.py`, `finance.py`)**:
+  - ربط `/static` عبر `StaticFiles` في `backend/main.py` وإضافة بروكسي `/static/` في `frontend/nginx.conf` لبيئة Docker الإنتاجية.
+  - إضافة `for_browser: bool = False` لدالة `_font_face_css` ودوال توليد HTML: استخدام `/static/fonts/Cairo-*.ttf` لمعاينات المتصفح (`format=html`) وإبقاء `file:///` افتراضياً لـ `WeasyPrint PDF`.
+- **إزالة رسائل التحقق الإنجليزية `NaN` في نماذج الحجز الخمسة**:
+  - إضافة `.transform(...).typeError('يجب إدخال رقم صحيح')` على `selling_price` و`cost_price` و`paid_amount` في `FlightBookingForm`, `TransportBookingForm`, `VisaBookingForm`, `PassportBookingForm`, `ParcelBookingForm`.
+- **إغلاق قائمة «عمليات إضافية» (`Portal`) بزر `Escape`**:
+  - إضافة مستمع `keydown` على `window` داخل `useEffect` في `TicketSearchPage.tsx` مع تنظيفه عند الإغلاق.
+- **مجاميع KPI الحقيقية من الخادم وزر الطباعة في `/finance`**:
+  - إضافة `GET /api/finance/transactions/summary` (عدد المسارات النشطة الآن **81 مساراً** + `/api/health`) لحساب `SUM(amount)` عبر SQL `GROUP BY type, currency` مع استبعاد `is_void=True`.
+  - ربط بطاقات KPI الثلاث في `FinancePage.tsx` بملخص الخادم، وإضافة زر **«طباعة»** (`Printer`) لسندات القبض (`RC`) والصرف (`PY`) بمقاس `210×73 مم`.
+- **الاختبارات والتحقق**:
+  - إضافة `backend/tests/test_stage7_c3_polish.py` واجتياز `py_compile` و`npx tsc --noEmit` و`npm run build` و`UTF-8 BOM` (`0` ملفات).

@@ -1163,6 +1163,7 @@ async def print_voucher(
         allocations=allocations_data,
         issued_by_name=current_user.full_name,
         mode=mode,
+        for_browser=True,
     )
     return HTMLResponse(content=html)
 
@@ -1170,6 +1171,48 @@ async def print_voucher(
 # ─────────────────────────────────────────────────────────────────────────────
 # 6. EXISTING ENDPOINTS (unchanged)
 # ─────────────────────────────────────────────────────────────────────────────
+
+@router.get("/transactions/summary")
+async def get_transactions_summary(
+    tx_type: Optional[TransactionType] = None,
+    currency: Optional[AccountCurrency] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+    current_user: User = Depends(require_accountant_or_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """إرجاع مجاميع الحركات المالية النشطة (غير الملغاة) لكل نوع وعملة عبر كامل قاعدة البيانات."""
+    stmt = (
+        select(
+            FinancialTransaction.type,
+            FinancialTransaction.currency,
+            func.coalesce(func.sum(FinancialTransaction.amount), 0),
+        )
+        .where(FinancialTransaction.is_void.is_(False))
+        .group_by(FinancialTransaction.type, FinancialTransaction.currency)
+    )
+    if tx_type:
+        stmt = stmt.where(FinancialTransaction.type == tx_type)
+    if currency:
+        stmt = stmt.where(FinancialTransaction.currency == currency)
+    if start_date:
+        stmt = stmt.where(FinancialTransaction.transaction_date >= start_date)
+    if end_date:
+        stmt = stmt.where(FinancialTransaction.transaction_date <= end_date)
+
+    res = await db.execute(stmt)
+    summary = {
+        "payment_in": {"YER": 0.0, "SAR": 0.0, "USD": 0.0},
+        "payment_out": {"YER": 0.0, "SAR": 0.0, "USD": 0.0},
+        "expense": {"YER": 0.0, "SAR": 0.0, "USD": 0.0},
+    }
+    for row_type, row_curr, row_sum in res.all():
+        t_key = row_type.value if hasattr(row_type, "value") else str(row_type)
+        c_key = row_curr.value if hasattr(row_curr, "value") else str(row_curr)
+        if t_key in summary and c_key in summary[t_key]:
+            summary[t_key][c_key] = float(Decimal(str(row_sum)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    return summary
+
 
 @router.get("/transactions")
 async def list_transactions(

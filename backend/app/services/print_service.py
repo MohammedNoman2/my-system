@@ -15,10 +15,14 @@ logger = logging.getLogger("arp.print")
 FONTS_DIR = Path(__file__).resolve().parent.parent / "static" / "fonts"
 
 
-def _font_face_css() -> str:
-    """Generate @font-face declarations pointing to local Cairo .ttf files."""
-    regular = (FONTS_DIR / "Cairo-Regular.ttf").as_uri()
-    bold = (FONTS_DIR / "Cairo-Bold.ttf").as_uri()
+def _font_face_css(for_browser: bool = False) -> str:
+    """Generate @font-face declarations for Cairo .ttf files (web URL for browser HTML, file:// URI for WeasyPrint PDF)."""
+    if for_browser:
+        regular = "/static/fonts/Cairo-Regular.ttf"
+        bold = "/static/fonts/Cairo-Bold.ttf"
+    else:
+        regular = (FONTS_DIR / "Cairo-Regular.ttf").as_uri()
+        bold = (FONTS_DIR / "Cairo-Bold.ttf").as_uri()
     return f"""
         @font-face {{
             font-family: 'Cairo';
@@ -281,12 +285,16 @@ def get_booking_rows(booking: Booking) -> List[List[Dict[str, Any]]]:
 
     return rows
 
-def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] = None) -> str:
+def build_ticket_css(
+    mode: str = "thermal",
+    office_settings: Optional[Settings] = None,
+    for_browser: bool = False,
+) -> str:
     """يبني كتلة CSS مرة واحدة لوضع التذكرة الحرارية (210mm × 73mm) أو وضع A4 الرسمي."""
     is_thermal = (mode == "thermal")
     if is_thermal:
         return f"""
-        {_font_face_css()}
+        {_font_face_css(for_browser=for_browser)}
         @page {{
             size: 210mm 73mm;
             margin: 0;
@@ -434,7 +442,7 @@ def build_ticket_css(mode: str = "thermal", office_settings: Optional[Settings] 
         """
 
     return f"""
-        {_font_face_css()}
+        {_font_face_css(for_browser=for_browser)}
         @page {{
             size: A4 landscape;
             margin: 10mm;
@@ -604,9 +612,14 @@ def build_ticket_fragment(booking: Booking, office_settings: Settings, mode: str
     </section>"""
 
 
-def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str = "thermal") -> str:
+def generate_voucher_html(
+    booking: Booking,
+    office_settings: Settings,
+    mode: str = "thermal",
+    for_browser: bool = False,
+) -> str:
     title = TITLES.get(booking.type, "سند حجز")
-    css_block = build_ticket_css(mode=mode, office_settings=office_settings)
+    css_block = build_ticket_css(mode=mode, office_settings=office_settings, for_browser=for_browser)
     fragment = build_ticket_fragment(booking, office_settings, mode=mode)
     return f"""<!DOCTYPE html>
 <html dir="rtl" lang="ar">
@@ -624,12 +637,17 @@ def generate_voucher_html(booking: Booking, office_settings: Settings, mode: str
 """
 
 
-def generate_batch_html(bookings: List[Booking], office_settings: Settings, mode: str = "thermal") -> str:
+def generate_batch_html(
+    bookings: List[Booking],
+    office_settings: Settings,
+    mode: str = "thermal",
+    for_browser: bool = False,
+) -> str:
     """يبني مستند HTML واحداً يحتوي عدة تذاكر متتابعة دون أي فاصل بعد الأخيرة."""
     if not bookings:
         raise ValueError("قائمة الحجوزات للطباعة فارغة")
 
-    css_block = build_ticket_css(mode=mode, office_settings=office_settings)
+    css_block = build_ticket_css(mode=mode, office_settings=office_settings, for_browser=for_browser)
     fragments = "\n".join(
         build_ticket_fragment(b, office_settings, mode=mode) for b in bookings
     )
@@ -673,6 +691,7 @@ def generate_financial_voucher_html(
     allocations: List[Dict[str, Any]],
     issued_by_name: str,
     mode: str = "thermal",
+    for_browser: bool = False,
 ) -> str:
     """توليد قالب HTML رسمي لطباعة سند القبض (RC) أو سند الصرف (PY) بوضع حراري أو A4."""
     if not office_settings:
@@ -777,7 +796,7 @@ def generate_financial_voucher_html(
     <meta charset="UTF-8">
     <title>{_esc(title)} - {_esc(voucher.transaction_id)}</title>
     <style>
-        {_font_face_css()}
+        {_font_face_css(for_browser=for_browser)}
         @page {{
             size: {'210mm 73mm' if is_thermal else 'A4 landscape'};
             margin: {'0' if is_thermal else '10mm'};

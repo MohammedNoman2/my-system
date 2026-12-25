@@ -37,13 +37,28 @@ const emptyApplicant = (): VisaApplicantDraft => ({
 const visaSchema = yup.object({
   visa_type: yup.string().required('نوع التأشيرة مطلوب'),
   application_date: yup.string().required('تاريخ التقديم مطلوب'),
-  selling_price: yup.number().positive('سعر البيع يجب أن يكون أكبر من الصفر').required('سعر البيع مطلوب'),
-  paid_amount: yup.number().min(0).default(0),
+  selling_price: yup
+    .number()
+    .transform((value, originalValue) => (originalValue === '' || originalValue === null || Number.isNaN(value) ? undefined : value))
+    .typeError('يجب إدخال رقم صحيح')
+    .positive('سعر البيع يجب أن يكون أكبر من الصفر')
+    .required('سعر البيع مطلوب'),
+  paid_amount: yup
+    .number()
+    .transform((value, originalValue) => (originalValue === '' || originalValue === null || Number.isNaN(value) ? undefined : value))
+    .typeError('يجب إدخال رقم صحيح')
+    .min(0)
+    .default(0),
   remaining_amount: yup.number().default(0),
   currency: yup.string().default('YER'),
   supplier_id: yup.string().nullable().optional(),
   supplier_name: yup.string().nullable().optional(),
-  cost_price: yup.number().min(0).optional(),
+  cost_price: yup
+    .number()
+    .transform((value, originalValue) => (originalValue === '' || originalValue === null || Number.isNaN(value) ? undefined : value))
+    .typeError('يجب إدخال رقم صحيح')
+    .min(0)
+    .optional(),
   notes: yup.string().nullable().optional(),
   payment_method: yup.string().default('cash'),
   reference_number: yup.string().nullable().optional(),

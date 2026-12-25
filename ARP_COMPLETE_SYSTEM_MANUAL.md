@@ -125,7 +125,7 @@
 
 ## 5. المسارات البرمجية المعتمدة (Canonical REST API Endpoints)
 
-*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **80 مساراً** عبر 10 موجهات + نقطة الفحص الصحي `GET /api/health`)*
+*(المتحقق منها مباشرةً في `backend/main.py` وملفات `backend/app/api/routes/*.py`: **81 مساراً** عبر 10 موجهات + نقطة الفحص الصحي `GET /api/health`)*
 
 ### 5.1 الصحة والمصادقة (`/api/health` و`/api/auth`)
 
@@ -213,7 +213,7 @@
 ## 7. حالة الإصدار المعتمد للنظام (System Release Status)
 
 * **رقم الإصدار:** `v4.7 Cancellation-Workflow (Post Stage 7-C3)`
-* **المسارات النشطة:** **80 مساراً برمجياً** عبر 10 موجهات + `/api/health`.
+* **المسارات النشطة:** **81 مساراً برمجياً** عبر 10 موجهات + `/api/health`.
 * **جاهزية قواعد البيانات:**
   * **SQLite / Docker Linux:** اجتياز **37/37 اختباراً نشطاً** في `pytest -v` داخل حاوية Docker Linux (`37 passed, 1 skipped` حيث يُتخطى اختبار PostgreSQL تلقائياً عند غياب `DATABASE_URL`).
   * **PostgreSQL 16 (`asyncpg`):** اجتياز كامل وظيفة `postgres-verification` على `postgres:16-alpine` في GitHub Actions.

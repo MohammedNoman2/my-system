@@ -10,6 +10,7 @@ import {
   CreditCard,
   Building,
   User,
+  Printer,
 } from 'lucide-react';
 import api from '../../services/api';
 import type { FinancialTransaction, TransactionType } from '../../types';
@@ -22,6 +23,7 @@ import { ExpenseModal } from '../../components/finance/ExpenseModal';
 
 export function FinancePage() {
   const [transactions, setTransactions] = useState<FinancialTransaction[]>([]);
+  const [serverSummary, setServerSummary] = useState<Record<string, Record<string, number>> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [startDate, setStartDate] = useState('');
@@ -40,15 +42,27 @@ export function FinancePage() {
     setIsLoading(true);
     try {
       const params: any = { limit: 100 };
-      if (typeFilter !== 'all') params.tx_type = typeFilter;
-      if (startDate) params.start_date = startDate;
-      if (endDate) params.end_date = endDate;
+      const summaryParams: any = {};
+      if (typeFilter !== 'all') {
+        params.tx_type = typeFilter;
+        summaryParams.tx_type = typeFilter;
+      }
+      if (startDate) {
+        params.start_date = startDate;
+        summaryParams.start_date = startDate;
+      }
+      if (endDate) {
+        params.end_date = endDate;
+        summaryParams.end_date = endDate;
+      }
 
-      const [txRes, ratesRes] = await Promise.all([
+      const [txRes, summaryRes, ratesRes] = await Promise.all([
         api.get('/finance/transactions', { params }),
+        api.get('/finance/transactions/summary', { params: summaryParams }).catch(() => ({ data: null })),
         api.get('/settings/exchange-rates').catch(() => ({ data: [] })),
       ]);
       setTransactions(txRes.data);
+      setServerSummary(summaryRes.data);
 
       const rateMap: Record<string, number> = { YER: 1, SAR: 140, USD: 533 };
       if (Array.isArray(ratesRes.data)) {
@@ -113,10 +127,34 @@ export function FinancePage() {
     };
   };
 
+  // Convert server-side DB-wide summary (fallback to loaded transactions if summary unavailable)
+  const summarizeFromMap = (currMap: Record<string, number>) => {
+    const byCurrency: Record<string, number> = {};
+    let totalYer = 0;
+    for (const [currRaw, amtRaw] of Object.entries(currMap || {})) {
+      const curr = String(currRaw).toUpperCase();
+      const amt = Number(amtRaw || 0);
+      if (amt === 0) continue;
+      byCurrency[curr] = Number(amt.toFixed(2));
+      const rate = ratesToYer[curr] || 1;
+      totalYer += amt * rate;
+    }
+    return {
+      totalYer: Number(totalYer.toFixed(2)),
+      byCurrency,
+    };
+  };
+
   const activeTransactions = transactions.filter((t) => !t.is_void);
-  const summaryIn = summarizeByCurrency(activeTransactions.filter((t) => t.type === 'payment_in'));
-  const summaryOut = summarizeByCurrency(activeTransactions.filter((t) => t.type === 'payment_out'));
-  const summaryExpenses = summarizeByCurrency(activeTransactions.filter((t) => t.type === 'expense'));
+  const summaryIn = serverSummary
+    ? summarizeFromMap(serverSummary.payment_in || {})
+    : summarizeByCurrency(activeTransactions.filter((t) => t.type === 'payment_in'));
+  const summaryOut = serverSummary
+    ? summarizeFromMap(serverSummary.payment_out || {})
+    : summarizeByCurrency(activeTransactions.filter((t) => t.type === 'payment_out'));
+  const summaryExpenses = serverSummary
+    ? summarizeFromMap(serverSummary.expense || {})
+    : summarizeByCurrency(activeTransactions.filter((t) => t.type === 'expense'));
 
   const formatMoney = (val: number) =>
     val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -353,12 +391,31 @@ export function FinancePage() {
                           ملغي
                         </span>
                       ) : (
-                        <button
-                          onClick={() => handleVoidVoucher(tx)}
-                          className="text-xs font-bold text-rose-600 hover:text-rose-800 px-2 py-1 rounded-lg hover:bg-rose-50 transition-colors"
-                        >
-                          إلغاء السند
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {(tx.type === 'payment_in' || tx.type === 'payment_out') && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                window.open(
+                                  `/api/finance/voucher/${tx.id}/print?mode=thermal`,
+                                  '_blank',
+                                  'noopener,noreferrer'
+                                )
+                              }
+                              title="طباعة السند (210×73 مم)"
+                              className="inline-flex items-center gap-1 text-xs font-bold text-[#1e3a8a] hover:text-blue-900 px-2 py-1 rounded-lg hover:bg-blue-50 transition-colors"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              طباعة
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleVoidVoucher(tx)}
+                            className="text-xs font-bold text-rose-600 hover:text-rose-800 px-2 py-1 rounded-lg hover:bg-rose-50 transition-colors"
+                          >
+                            إلغاء السند
+                          </button>
+                        </div>
                       )}
                     </td>
                   </tr>

@@ -222,11 +222,18 @@ export function TicketSearchPage() {
   useEffect(() => {
     if (!dropdownMenu) return;
     const closeDropdown = () => setDropdownMenu(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDropdownMenu(null);
+      }
+    };
     window.addEventListener('scroll', closeDropdown, true);
     window.addEventListener('resize', closeDropdown);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('scroll', closeDropdown, true);
       window.removeEventListener('resize', closeDropdown);
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [dropdownMenu]);
 

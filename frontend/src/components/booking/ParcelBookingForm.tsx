@@ -30,12 +30,27 @@ const parcelSchema = yup.object({
   receiver_phone: yup.string().required('رقم هاتف المستلم مطلوب'),
 
   // Step 3: Financials
-  selling_price: yup.number().positive('سعر الشحن يجب أن يكون أكبر من الصفر').required('سعر الشحن مطلوب'),
-  paid_amount: yup.number().min(0).default(0),
+  selling_price: yup
+    .number()
+    .transform((value, originalValue) => (originalValue === '' || originalValue === null || Number.isNaN(value) ? undefined : value))
+    .typeError('يجب إدخال رقم صحيح')
+    .positive('سعر الشحن يجب أن يكون أكبر من الصفر')
+    .required('سعر الشحن مطلوب'),
+  paid_amount: yup
+    .number()
+    .transform((value, originalValue) => (originalValue === '' || originalValue === null || Number.isNaN(value) ? undefined : value))
+    .typeError('يجب إدخال رقم صحيح')
+    .min(0)
+    .default(0),
   remaining_amount: yup.number().default(0),
   currency: yup.string().default('YER'),
   supplier_id: yup.string().nullable().optional(),
-  cost_price: yup.number().min(0).optional(),
+  cost_price: yup
+    .number()
+    .transform((value, originalValue) => (originalValue === '' || originalValue === null || Number.isNaN(value) ? undefined : value))
+    .typeError('يجب إدخال رقم صحيح')
+    .min(0)
+    .optional(),
   notes: yup.string().nullable().optional(),
 });
 

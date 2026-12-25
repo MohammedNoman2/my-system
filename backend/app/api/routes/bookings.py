@@ -1311,12 +1311,12 @@ async def print_booking_batch(
                 media_type="application/pdf",
                 headers={"Content-Disposition": "inline; filename=vouchers-batch.pdf"},
             )
-        html_print = generate_batch_html(ordered_bookings, office_settings, mode=mode).replace(
+        html_print = generate_batch_html(ordered_bookings, office_settings, mode=mode, for_browser=True).replace(
             "<body>", '<body onload="window.print()">'
         )
         return Response(content=html_print, media_type="text/html; charset=utf-8")
 
-    html_content = generate_batch_html(ordered_bookings, office_settings, mode=mode)
+    html_content = generate_batch_html(ordered_bookings, office_settings, mode=mode, for_browser=True)
     return Response(content=html_content, media_type="text/html; charset=utf-8")
 
 
@@ -1929,11 +1929,11 @@ async def print_booking(
                 media_type="application/pdf",
                 headers={"Content-Disposition": f"inline; filename=voucher-{booking.ticket_number}.pdf"},
             )
-        html_print = generate_voucher_html(booking, office_settings, mode=mode).replace(
+        html_print = generate_voucher_html(booking, office_settings, mode=mode, for_browser=True).replace(
             "<body>", '<body onload="window.print()">'
         )
         return Response(content=html_print, media_type="text/html; charset=utf-8")
 
     # Default HTML
-    html_content = generate_voucher_html(booking, office_settings, mode=mode)
+    html_content = generate_voucher_html(booking, office_settings, mode=mode, for_browser=True)
     return Response(content=html_content, media_type="text/html")

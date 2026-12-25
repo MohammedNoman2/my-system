@@ -1,10 +1,12 @@
 import os
 from contextlib import asynccontextmanager
 from decimal import Decimal
+from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy import select
 from app.api.routes import (
@@ -239,6 +241,13 @@ async def custom_validation_exception_handler(request: Request, exc: RequestVali
 async def health_check():
     return {"status": "ok", "app": settings.APP_NAME, "version": "2.1.0"}
 
+
+# Mount Static Files (Cairo fonts, uploads, etc.)
+app.mount(
+    "/static",
+    StaticFiles(directory=str(Path(__file__).resolve().parent / "app" / "static")),
+    name="static",
+)
 
 # Mount Routers
 app.include_router(auth.router, prefix=settings.API_V1_STR)
