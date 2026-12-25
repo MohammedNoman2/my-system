@@ -7,6 +7,7 @@ from app.models.settings import Settings
 from app.models.exchange_rate import ExchangeRate, ExchangeRateHistory
 from app.models.reference_counter import ReferenceCounter
 from app.models.booking import Booking, BookingType, BookingStatus
+from app.models.cancellation_request import CancellationRequest, CancellationStatus
 from app.models.booking_details import (
     FlightBookingDetail,
     FlightTicketType,
@@ -45,6 +46,8 @@ __all__ = [
     "Booking",
     "BookingType",
     "BookingStatus",
+    "CancellationRequest",
+    "CancellationStatus",
     "FlightBookingDetail",
     "FlightTicketType",
     "TransportBookingDetail",

@@ -709,6 +709,13 @@ export function TicketSearchPage() {
                     <td className="px-3 py-3 font-mono font-bold text-[#1e3a8a] whitespace-nowrap">
                       <div className="flex flex-col items-start gap-1">
                         <span>{item.ticket_number}</span>
+                        {item.cancellation_status && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">
+                            {item.cancellation_status === 'approved_pending_disbursement'
+                              ? 'طلب إلغاء بانتظار الصرف'
+                              : 'طلب إلغاء معلّق'}
+                          </span>
+                        )}
                         {(role === 'admin' || role === 'accountant') &&
                           item.status !== 'cancelled' &&
                           (Number(item.cost_price ?? 0) <= 0 || !item.supplier_id) && (
@@ -1301,7 +1308,7 @@ export function TicketSearchPage() {
                   setPostponeTime(target.travel_time || '');
                   setPostponeReason('');
                 }}
-                disabled={dropdownMenu.item.status === 'cancelled'}
+                disabled={dropdownMenu.item.status === 'cancelled' || !!dropdownMenu.item.cancellation_status}
                 className="w-full text-right px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 disabled:opacity-40"
               >
                 <Calendar className="w-3.5 h-3.5 text-amber-500" />
@@ -1320,7 +1327,7 @@ export function TicketSearchPage() {
                   setPriceDifference(0);
                   setRerouteReason('');
                 }}
-                disabled={dropdownMenu.item.status === 'cancelled'}
+                disabled={dropdownMenu.item.status === 'cancelled' || !!dropdownMenu.item.cancellation_status}
                 className="w-full text-right px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 disabled:opacity-40"
               >
                 <Compass className="w-3.5 h-3.5 text-blue-500" />
@@ -1336,7 +1343,7 @@ export function TicketSearchPage() {
                     setDropdownMenu(null);
                     openCostingModal(target);
                   }}
-                  disabled={dropdownMenu.item.status === 'cancelled'}
+                  disabled={dropdownMenu.item.status === 'cancelled' || !!dropdownMenu.item.cancellation_status}
                   className="w-full text-right px-3 py-2 hover:bg-amber-50 flex items-center gap-2 text-amber-800 disabled:opacity-40"
                 >
                   <DollarSign className="w-3.5 h-3.5 text-amber-600" />
@@ -1358,7 +1365,7 @@ export function TicketSearchPage() {
                     credit_applied: Number((target as any).credit_applied || 0),
                   });
                 }}
-                disabled={dropdownMenu.item.status === 'cancelled'}
+                disabled={dropdownMenu.item.status === 'cancelled' || !!dropdownMenu.item.cancellation_status}
                 className="w-full text-right px-3 py-2 hover:bg-red-50 flex items-center gap-2 text-red-600 disabled:opacity-40"
               >
                 <XCircle className="w-3.5 h-3.5 text-red-500" />

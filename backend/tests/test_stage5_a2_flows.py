@@ -21,7 +21,9 @@ from app.models.financial import EntityType, FinancialTransaction, PaymentMethod
 from app.models.user import User, UserRole
 from app.schemas.booking import BookingCancelRequest, BookingCreate, FlightDetailCreate, VisaDetailCreate
 from app.schemas.financial import ExpenseCreate, PaymentVoucherCreate
-from app.api.routes.bookings import cancel_booking, create_booking
+from app.api.routes.bookings import create_booking
+from app.api.routes.cancellation_requests import cancel_booking_now_admin, disburse_cancellation_request
+from app.schemas.cancellation_request import CancellationCancelNowCreate, CancellationDisburseRequest
 from app.api.routes.finance import (
     AllocationItem,
     ReceiptVoucherV2Create,
@@ -240,12 +242,20 @@ async def _run_5a2_tests():
         ).scalar_one()
         assert {l.account.code for l in rev_je.lines if l.credit > 0} == {"1102-SAR"}
 
-        # 7. Cancelling bank-transfer booking with payment_method=BANK_TRANSFER credits 1102-SAR (no cash shift)
-        await cancel_booking(
+        # 7. Cancelling bank-transfer booking with payment_method=BANK_TRANSFER credits 1102-SAR on disbursement (not 1101-SAR)
+        cr_bank = await cancel_booking_now_admin(
             id=b_bank.id,
-            data=BookingCancelRequest(
+            data=CancellationCancelNowCreate(
                 reason="إلغاء حجز مدفوع بالحوالة",
-                refund_amount=Decimal("200.00"),
+                proposed_refund=Decimal("200.00"),
+            ),
+            request=req,
+            current_user=admin,
+            db=db,
+        )
+        await disburse_cancellation_request(
+            id=cr_bank.id,
+            data=CancellationDisburseRequest(
                 payment_method=PaymentMethod.BANK_TRANSFER,
                 reference_number="REFUND-KRM-1",
             ),
@@ -253,16 +263,19 @@ async def _run_5a2_tests():
             current_user=admin,
             db=db,
         )
-        cancel_je = (
+        disb_je = (
             await db.execute(
                 select(JournalEntry)
-                .where(JournalEntry.reference_type == "CANCEL", JournalEntry.reference_id == b_bank.ticket_number)
+                .where(
+                    JournalEntry.reference_type == "REFUND_DISBURSEMENT",
+                    JournalEntry.reference_id == cr_bank.request_number,
+                )
                 .options(selectinload(JournalEntry.lines).selectinload(JournalEntryLine.account))
             )
         ).scalar_one()
-        cancel_credit_codes = {l.account.code for l in cancel_je.lines if l.credit > 0}
-        assert "1102-SAR" in cancel_credit_codes, f"Expected 1102-SAR credit on cancel, got {cancel_credit_codes}"
-        assert "1101-SAR" not in cancel_credit_codes, f"1101-SAR must NOT be credited on bank refund: {cancel_credit_codes}"
+        disb_credit_codes = {l.account.code for l in disb_je.lines if l.credit > 0}
+        assert "1102-SAR" in disb_credit_codes, f"Expected 1102-SAR credit on disbursement, got {disb_credit_codes}"
+        assert "1101-SAR" not in disb_credit_codes, f"1101-SAR must NOT be credited on bank refund: {disb_credit_codes}"
         refund_tx = (
             await db.execute(
                 select(FinancialTransaction).where(

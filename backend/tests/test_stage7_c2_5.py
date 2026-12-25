@@ -349,11 +349,11 @@ async def _run_7c2_5_tests():
 
         # 10. Cancel b1 after costing was entered -> reverses full 700 from 5101 and supp_existing_id
         cancel_b1 = await client_adm.post(
-            f"/api/bookings/{b1_id}/cancel",
-            json={"cancellation_reason": "إلغاء بعد إدخال التكلفة", "refund_amount": 0, "cancellation_fee": 0},
+            f"/api/bookings/{b1_id}/cancel-now",
+            json={"reason": "إلغاء بعد إدخال التكلفة", "proposed_refund": 0},
             headers=hdr_adm,
         )
-        assert cancel_b1.status_code == 200, cancel_b1.text
+        assert cancel_b1.status_code == 201, cancel_b1.text
 
         async with Session() as db:
             s_cur = await db.get(Supplier, supp_existing_id)

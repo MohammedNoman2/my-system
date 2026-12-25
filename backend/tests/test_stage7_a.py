@@ -279,20 +279,25 @@ async def _test_cash_check_on_refund():
         )
         assert exp_res.status_code == 201, exp_res.text
 
-        # Attempt cancel with refund 500 > 300 cash balance -> 400 and booking stays active
-        fail_cancel = await client.post(
-            f"/api/bookings/{booking_id}/cancel",
-            json={"reason": "إلغاء مع رصيد غير كافٍ", "refund_amount": 500, "payment_method": "cash"},
+        # Cancel-now approves 500 refund without disbursing cash yet (shift SH-0001 is already open)
+        req_7a = await client.post(
+            f"/api/bookings/{booking_id}/cancel-now",
+            json={"reason": "إلغاء مع رصيد غير كافٍ", "proposed_refund": 500},
             headers=headers,
         )
-        assert fail_cancel.status_code == 400, fail_cancel.text
-        assert "رصيد الصندوق النقدي" in fail_cancel.json()["detail"]
+        assert req_7a.status_code == 201, req_7a.text
+        req_7a_id = req_7a.json()["id"]
 
-        async with Session() as s:
-            b_chk = await s.get(Booking, booking_id)
-            assert b_chk.status != BookingStatus.CANCELLED
+        # Attempt disburse with refund 500 > 300 cash balance -> 400 and request stays pending disbursement
+        fail_disburse = await client.post(
+            f"/api/cancellation-requests/{req_7a_id}/disburse",
+            json={"payment_method": "cash"},
+            headers=headers,
+        )
+        assert fail_disburse.status_code == 400, fail_disburse.text
+        assert "رصيد الصندوق النقدي" in fail_disburse.json()["detail"]
 
-        # Replenish 500 YER cash into 1101-YER (balance becomes 800 >= 500, still no shift!)
+        # Replenish 500 YER cash into 1101-YER (balance becomes 800 >= 500)
         rc_res = await client.post(
             "/api/finance/receipt-voucher/v2",
             json={
@@ -308,13 +313,14 @@ async def _test_cash_check_on_refund():
         )
         assert rc_res.status_code == 201, rc_res.text
 
-        # Now cancel with refund 500 -> 200 (still no shift!)
-        ok_cancel = await client.post(
-            f"/api/bookings/{booking_id}/cancel",
-            json={"reason": "إلغاء بعد توفر الرصيد", "refund_amount": 500, "payment_method": "cash"},
+        # Now disburse refund 500 -> 200
+        ok_disburse = await client.post(
+            f"/api/cancellation-requests/{req_7a_id}/disburse",
+            json={"payment_method": "cash"},
             headers=headers,
         )
-        assert ok_cancel.status_code == 200, ok_cancel.text
+        assert ok_disburse.status_code == 200, ok_disburse.text
+        assert ok_disburse.json()["status"] == "completed"
         async with Session() as s:
             b_done = await s.get(Booking, booking_id)
             assert b_done.status == BookingStatus.CANCELLED

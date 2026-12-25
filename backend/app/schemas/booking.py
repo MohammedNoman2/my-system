@@ -642,6 +642,7 @@ class TicketSearchItem(BaseModel):
     supplier_name: Optional[str] = None
     last_modified_by_name: Optional[str] = None
     last_modified_at: Optional[datetime] = None
+    cancellation_status: Optional[str] = None
     currency: str
     customer_id: int
     customer_balance: Optional[Decimal] = None

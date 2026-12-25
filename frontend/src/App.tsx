@@ -9,6 +9,7 @@ import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { BookingsPage } from './pages/bookings/BookingsPage';
+import { CancellationRequestsPage } from './pages/bookings/CancellationRequestsPage';
 import { TicketSearchPage } from './pages/bookings/TicketSearchPage';
 import { FinancePage } from './pages/finance/FinancePage';
 import { CustomersPage } from './pages/customers/CustomersPage';
@@ -61,6 +62,7 @@ export function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/cancellation-requests" element={<CancellationRequestsPage />} />
 
           {/* Finance: Admin & Accountant */}
           <Route

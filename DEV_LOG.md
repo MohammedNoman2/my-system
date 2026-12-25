@@ -1,9 +1,9 @@
 # DEV_LOG (الخريطة المعمارية ونقطة التوقف للمهندسين)
 
-## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-C2.5)
-- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (12 ترحيلاً حتى `d6e7f8a9b0c1 (head)`) لترقية القواعد القائمة.
+## Current Project Status (الوضع الراهن المكتمل — ما بعد Stage 7-C3)
+- **البنية التحتية**: نظام FastAPI (Backend) و React (Frontend) متصلان ومستقران بالكامل (الإصدار المرجعي في [ARP_COMPLETE_SYSTEM_MANUAL.md](file:///c:/Users/Mohammed/Desktop/my-system/ARP_COMPLETE_SYSTEM_MANUAL.md)). التطوير المحلي على `backend/arp.db` (SQLite)، والإنتاج على `PostgreSQL 16` مع إنشاء الجداول عبر `Base.metadata.create_all` واستخدام Alembic (13 ترحيلاً حتى `e7f8a9b0c1d2 (head)`) لترقية القواعد القائمة.
 - **حالة التحقق والإطلاق**:
-  - اجتياز **35/35 اختباراً نشطاً** على ويندوز (باستثناء اختبارات WeasyPrint المحلية) + التحقق الكامل عبر GitHub Actions (`backend-tests`, `postgres-verification`, `frontend-build`, `docker-smoke`)، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
+  - اجتياز **36/36 اختباراً نشطاً** على ويندوز (باستثناء اختبارات WeasyPrint المحلية) + التحقق الكامل عبر GitHub Actions (`backend-tests`, `postgres-verification`, `frontend-build`, `docker-smoke`)، واجتياز `tsc --noEmit` و`vite build` في الواجهة الأمامية.
   - اجتياز الاختبار الحي الشامل عبر متصفح Chrome بنسبة 100% والموثق في [LIVE_E2E_ACCEPTANCE_REPORT.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/LIVE_E2E_ACCEPTANCE_REPORT.md) مع السجل التاريخي الكامل للمراحل في [SURGICAL_STAGES_COMPLETE_RECORD.md](file:///c:/Users/Mohammed/Desktop/my-system/docs/SURGICAL_STAGES_COMPLETE_RECORD.md).
 - **الوظائف المنجزة 100%**:
   - نظام المصادقة (`HttpOnly Cookies` + `CSRF` + تقييد الدخول `10/minute` بدعم `Redis`/`memory://`) وصلاحيات الأدوار (`RBAC`) وفحص الدخان الإنتاجي الكامل لـ Docker Compose (`docker-smoke`).
@@ -445,11 +445,22 @@
 - **الاختبارات**:
   - إنشاء [test_stage7_c2_5.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_c2_5.py) وتحديث [test_stage6_c_postgres.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage6_c_postgres.py).
 
-## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-C2.5)
-- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`, `Stage 7-B2`, `Stage 7-C1`, `Stage 7-C2`, `Stage 7-C2.5`.
+## Stage 7-C3 Completed: Cancellation Approval Workflow (المرحلة 7-C3 — 2026-12-25)
+- **النموذج والترحيل** ([cancellation_request.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/models/cancellation_request.py), [e7f8a9b0c1d2_stage_7c3_cancellation_requests.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/alembic/versions/e7f8a9b0c1d2_stage_7c3_cancellation_requests.py)):
+  - إنشاء جدول `cancellation_requests` بحالاته الخمس (`pending_approval`, `approved_pending_disbursement`, `completed`, `rejected`, `withdrawn`) مع الفهرس الجزئي `uq_cancellation_one_open_per_booking`، وتسجيل عداد `"CR"` في [counter_service.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/services/counter_service.py).
+- **الخدمة والمسارات وإغلاق الإلغاء المباشر** ([cancellation_service.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/services/cancellation_service.py), [cancellation_requests.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/cancellation_requests.py), [bookings.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/app/api/routes/bookings.py)):
+  - فصل الإلغاء إلى ثلاث مراحل: `POST /bookings/{id}/cancellation-requests`، ثم `approve` (عكس المبيعات والتكلفة وتثبيت الاسترداد في رصيد العميل دون تحريك الصندوق)، ثم `disburse` (شرط الوردية المفتوحة ورصيد `1101-*` وسند `PAYMENT_OUT` وقيد `REFUND_DISBURSEMENT`).
+  - منع الاعتماد الذاتي للمحاسب (`403`) والسماح به للمدير مع `is_self_approved=True`، وإضافة `reject` و`withdraw` و`cancel-now` (للمدير فقط)، وإغلاق `POST /bookings/{id}/cancel` بحالة `410 Gone`، وحذف `check_employee_24h_window`، ومنع تعديل أي حجز عليه طلب إلغاء مفتوح.
+- **الواجهة الأمامية والاختبارات**:
+  - تحديث [BookingCancelModal.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/components/booking/BookingCancelModal.tsx) و[TicketSearchPage.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/pages/bookings/TicketSearchPage.tsx) و[Sidebar.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/components/layout/Sidebar.tsx) و[App.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/App.tsx) وإنشاء [CancellationRequestsPage.tsx](file:///c:/Users/Mohammed/Desktop/my-system/frontend/src/pages/bookings/CancellationRequestsPage.tsx).
+  - إنشاء [test_stage7_c3.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage7_c3.py) و[cancellation_test_helpers.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/cancellation_test_helpers.py)، وتحديث اختبارات الإلغاء القائمة و[test_stage6_c_postgres.py](file:///c:/Users/Mohammed/Desktop/my-system/backend/tests/test_stage6_c_postgres.py).
+  - ملاحظة تشغيلية: التثبيتات الجديدة تنشئ `cancellation_requests` تلقائياً عبر `Base.metadata.create_all`، بينما القواعد القائمة تحتاج تشغيل `alembic upgrade head` يدوياً.
+
+## Current Project Status (الحالة المعتمدة بعد إتمام الدفعة 7-C3)
+- **المراحل المنجزة والمتحقق منها بالكامل**: `Step 0`, `Stage 1`, `Stage 2`, `Stage 3`, `Stage 4-A` إلى `Stage 4-D`, `Stage 5-A1` إلى `Stage 5-A5`, `Stage 5-B` إلى `Stage 5-B4`, `Stage 5-C`, الاختبار الحي الشامل (`Live E2E` + `Hotfix 1–4`), `Stage 6-A`, `Stage 6-B`, `Stage 6-C`, `Stage 7-A`, `Stage 7-B`, `Stage 7-B2`, `Stage 7-C1`, `Stage 7-C2`, `Stage 7-C2.5`, `Stage 7-C3`.
 - **بوابات التحقق الآلي والتوثيق**:
-  - اجتياز `pytest -v` (**35 passed, 1 skipped** محلياً مع استثناء اختبارات WeasyPrint على ويندوز؛ والتحقق الكامل عبر GitHub Actions) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
-  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`؛ الرأس الحالي لـ Alembic هو `d6e7f8a9b0c1` (بدون ترحيل جديد).
+  - اجتياز `pytest -v` (**36 passed, 1 skipped** محلياً مع استثناء اختبارات WeasyPrint على ويندوز؛ والتحقق الكامل عبر GitHub Actions) وفحص `py_compile` و`npx tsc --noEmit` و`vite build`.
+  - خلو جميع الملفات المعدّلة والجديدة من علامة `UTF-8 BOM`؛ الرأس الحالي لـ Alembic هو `e7f8a9b0c1d2`.
 
 
 

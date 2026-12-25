@@ -359,28 +359,34 @@ async def _run_7c2_tests():
         )
         assert rr_adm_old.status_code == 200, rr_adm_old.text
 
-        # 8. Regression: cancel_booking still rejects cross-employee & >24h for employee
-        cancel_cross = await client_b.post(
+        # 8. Stage 7-C3 update: direct /cancel returns 410, while employee can submit cancellation request for peer or >24h booking
+        direct_cancel_gone = await client_b.post(
             f"/api/bookings/{fl_id}/cancel",
-            json={"cancellation_reason": "محاولة إلغاء حجز زميل", "refund_amount": 0, "cancellation_fee": 0},
+            json={"reason": "محاولة إلغاء مباشر", "refund_amount": 0},
             headers=hdr_b,
         )
-        assert cancel_cross.status_code == 403
+        assert direct_cancel_gone.status_code == 410
 
-        cancel_old_own = await client_a.post(
-            f"/api/bookings/{tr_id}/cancel",
-            json={"cancellation_reason": "محاولة إلغاء حجز قديم", "refund_amount": 0, "cancellation_fee": 0},
+        req_old_own = await client_a.post(
+            f"/api/bookings/{tr_id}/cancellation-requests",
+            json={"reason": "طلب إلغاء حجز قديم بعد 48 ساعة", "proposed_refund": 0},
             headers=hdr_a,
         )
-        assert cancel_old_own.status_code == 403
+        assert req_old_own.status_code == 201, req_old_own.text
 
-        # 5. Cancelled booking: postpone & reroute -> 400
-        cancel_ok = await client_adm.post(
-            f"/api/bookings/{fl_id}/cancel",
-            json={"cancellation_reason": "إلغاء الحجز للاختبار", "refund_amount": 0, "cancellation_fee": 0},
+        # 5. Cancelled booking via workflow: peer submits request, admin approves -> booking cancelled, postpone & reroute -> 400
+        req_fl = await client_b.post(
+            f"/api/bookings/{fl_id}/cancellation-requests",
+            json={"reason": "إلغاء الحجز للاختبار", "proposed_refund": 0},
+            headers=hdr_b,
+        )
+        assert req_fl.status_code == 201, req_fl.text
+        approve_fl = await client_adm.post(
+            f"/api/cancellation-requests/{req_fl.json()['id']}/approve",
+            json={},
             headers=hdr_adm,
         )
-        assert cancel_ok.status_code == 200, cancel_ok.text
+        assert approve_fl.status_code == 200, approve_fl.text
 
         pp_cancelled = await client_b.post(
             f"/api/bookings/{fl_id}/postpone",

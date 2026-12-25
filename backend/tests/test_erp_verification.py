@@ -294,14 +294,20 @@ async def test_6_cancellation_journal():
         cust_id = b_data["customer"]["id"]
         print(f"تم إنشاء الحجز المراد إلغاؤه: {b_ticket} (ID: {b_id})")
 
-        # Cancel the booking with partial refund (refund 30,000 out of 40,000 paid -> 10,000 cancellation fee retained)
-        cancel_res = await client.post(
-            f"/api/bookings/{b_id}/cancel",
-            json={"reason": "إلغاء لظروف خاصة للراكب", "refund_amount": 30000.0},
+        # Cancel the booking via workflow (cancel-now + disburse) with partial refund (30,000 out of 40,000 -> 10,000 fee)
+        cancel_now_res = await client.post(
+            f"/api/bookings/{b_id}/cancel-now",
+            json={"reason": "إلغاء لظروف خاصة للراكب", "proposed_refund": 30000.0},
             headers=headers,
         )
-        assert cancel_res.status_code == 200
-        print(f"تم تنفيذ إلغاء الحجز عبر API بنجاح: {cancel_res.json()['message']}")
+        assert cancel_now_res.status_code == 201, cancel_now_res.text
+        disb_res = await client.post(
+            f"/api/cancellation-requests/{cancel_now_res.json()['id']}/disburse",
+            json={"payment_method": "cash"},
+            headers=headers,
+        )
+        assert disb_res.status_code == 200, disb_res.text
+        print(f"تم تنفيذ إلغاء الحجز وصرف الاسترداد بنجاح: {disb_res.json()['request_number']}")
 
     # Inspect the reverse journal entry
     async with AsyncSessionLocal() as session:

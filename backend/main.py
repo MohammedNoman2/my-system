@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.api.routes import (
     auth,
     bookings,
+    cancellation_requests,
     customers,
     dashboard,
     finance,
@@ -243,6 +244,7 @@ async def health_check():
 app.include_router(auth.router, prefix=settings.API_V1_STR)
 app.include_router(dashboard.router, prefix=settings.API_V1_STR)
 app.include_router(bookings.router, prefix=settings.API_V1_STR)
+app.include_router(cancellation_requests.router, prefix=settings.API_V1_STR)
 app.include_router(finance.router, prefix=settings.API_V1_STR)
 app.include_router(customers.router, prefix=settings.API_V1_STR)
 app.include_router(suppliers.router, prefix=settings.API_V1_STR)

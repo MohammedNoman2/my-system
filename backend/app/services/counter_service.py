@@ -17,6 +17,7 @@ INITIAL_COUNTERS = [
     ("EX", "Expense (سند مصروفات)"),
     ("JE", "Journal Entry (قيد محاسبي)"),
     ("SH", "Cash Shift (وردية نقدية)"),
+    ("CR", "Cancellation Request (طلب إلغاء)"),
 ]
 
 

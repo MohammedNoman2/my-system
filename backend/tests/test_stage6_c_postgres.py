@@ -47,7 +47,7 @@ async def _run_postgres_verification():
     alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     alembic_cfg.set_main_option("sqlalchemy.url", PG_URL)
-    assert ScriptDirectory.from_config(alembic_cfg).get_current_head() == "d6e7f8a9b0c1"
+    assert ScriptDirectory.from_config(alembic_cfg).get_current_head() == "e7f8a9b0c1d2"
     await asyncio.to_thread(command.stamp, alembic_cfg, "head")
     await asyncio.to_thread(command.downgrade, alembic_cfg, "-1")
     await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
@@ -564,6 +564,98 @@ async def _run_postgres_verification():
                 pend_after = await pg_client.get("/api/bookings/search?pending_costing=true")
                 assert pend_after.status_code == 200
                 assert not any(i["id"] == b_pg_cost_id for i in pend_after.json()["items"])
+
+                # Stage 7-C3 on PostgreSQL: Submit (employee) -> Approve (accountant) -> Disburse (admin with open shift) + unique open index
+                adm_login_c3_pre = await pg_client.post(
+                    "/api/auth/login",
+                    json={"username": "admin", "password": "admin123"},
+                )
+                assert adm_login_c3_pre.status_code == 200, adm_login_c3_pre.text
+                adm_headers_c3_pre = {"X-CSRF-Token": adm_login_c3_pre.json()["csrf_token"]}
+
+                b_pg_c3_res = await pg_client.post(
+                    "/api/bookings/",
+                    json={
+                        "type": "parcel",
+                        "customer_id": cust_pg_b_id,
+                        "supplier_id": supp_id,
+                        "cost_price": 200,
+                        "selling_price": 400,
+                        "paid_amount": 400,
+                        "currency": "YER",
+                        "payment_method": "cash",
+                        "use_credit_balance": False,
+                        "parcel_details": {
+                            "sender_name": "عميل بوستجرس ب",
+                            "sender_phone": "770991102",
+                            "receiver_name": "مستلم 7C3",
+                            "receiver_phone": "770991188",
+                            "delivery_destination": "إب",
+                            "parcel_type": "طرد",
+                            "weight": 1.0,
+                            "shipping_date": today.isoformat(),
+                        },
+                    },
+                    headers=adm_headers_c3_pre,
+                )
+                assert b_pg_c3_res.status_code == 201, b_pg_c3_res.text
+                b_pg_c3_id = b_pg_c3_res.json()["id"]
+
+                # Re-login employee to submit cancellation request
+                emp_login_c3 = await pg_client.post(
+                    "/api/auth/login",
+                    json={"username": "employee", "password": "employee123"},
+                )
+                assert emp_login_c3.status_code == 200, emp_login_c3.text
+                emp_headers_c3 = {"X-CSRF-Token": emp_login_c3.json()["csrf_token"]}
+
+                cr_pg_res = await pg_client.post(
+                    f"/api/bookings/{b_pg_c3_id}/cancellation-requests",
+                    json={"reason": "طلب إلغاء لاختبار بوستجرس", "proposed_refund": 350},
+                    headers=emp_headers_c3,
+                )
+                assert cr_pg_res.status_code == 201, cr_pg_res.text
+                cr_pg_id = cr_pg_res.json()["id"]
+
+                # Duplicate open request rejected (unique partial index / guard) -> 400
+                cr_pg_dup = await pg_client.post(
+                    f"/api/bookings/{b_pg_c3_id}/cancellation-requests",
+                    json={"reason": "محاولة طلب ثانٍ مكرر", "proposed_refund": 350},
+                    headers=emp_headers_c3,
+                )
+                assert cr_pg_dup.status_code == 400
+
+                # Re-login accountant to approve
+                acc_login_c3 = await pg_client.post(
+                    "/api/auth/login",
+                    json={"username": "accountant", "password": "accountant123"},
+                )
+                assert acc_login_c3.status_code == 200, acc_login_c3.text
+                acc_headers_c3 = {"X-CSRF-Token": acc_login_c3.json()["csrf_token"]}
+
+                cr_pg_app = await pg_client.post(
+                    f"/api/cancellation-requests/{cr_pg_id}/approve",
+                    json={},
+                    headers=acc_headers_c3,
+                )
+                assert cr_pg_app.status_code == 200, cr_pg_app.text
+                assert cr_pg_app.json()["status"] == "approved_pending_disbursement"
+
+                # Re-login admin (who has open shift reopen_pg) to disburse
+                adm_login_c3 = await pg_client.post(
+                    "/api/auth/login",
+                    json={"username": "admin", "password": "admin123"},
+                )
+                assert adm_login_c3.status_code == 200, adm_login_c3.text
+                adm_headers_c3 = {"X-CSRF-Token": adm_login_c3.json()["csrf_token"]}
+
+                cr_pg_disb = await pg_client.post(
+                    f"/api/cancellation-requests/{cr_pg_id}/disburse",
+                    json={"payment_method": "cash"},
+                    headers=adm_headers_c3,
+                )
+                assert cr_pg_disb.status_code == 200, cr_pg_disb.text
+                assert cr_pg_disb.json()["status"] == "completed"
 
 
 def test_stage_6c_postgresql_full_verification():

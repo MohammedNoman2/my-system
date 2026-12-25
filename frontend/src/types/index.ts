@@ -121,6 +121,7 @@ export interface Booking {
   created_by_name?: string;
   last_modified_by_name?: string | null;
   last_modified_at?: string | null;
+  cancellation_status?: string | null;
   created_at?: string;
   cost_price?: number; // Omitted for employee role
   selling_price: number;
@@ -162,6 +163,7 @@ export interface TicketSearchItem {
   employee_name: string;
   last_modified_by_name?: string | null;
   last_modified_at?: string | null;
+  cancellation_status?: string | null;
   created_at?: string;
   status: BookingStatus;
   selling_price: number;
@@ -232,6 +234,52 @@ export interface FinancialTransaction {
   created_by?: number;
   customer?: Customer;
   supplier?: Supplier;
+}
+
+export type CancellationStatus =
+  | 'pending_approval'
+  | 'approved_pending_disbursement'
+  | 'completed'
+  | 'rejected'
+  | 'withdrawn';
+
+export interface CancellationRequestItem {
+  id: number;
+  request_number: string;
+  booking_id: number;
+  ticket_number: string;
+  customer_id: number;
+  customer_name: string;
+  currency: string;
+  status: CancellationStatus;
+  reason: string;
+  proposed_refund: number;
+  approved_refund?: number | null;
+  cash_paid_amount: number;
+  retained_penalty: number;
+  approval_note?: string | null;
+  requested_by: number;
+  requested_by_name: string;
+  requested_at: string;
+  approved_by?: number | null;
+  approved_by_name?: string | null;
+  approved_at?: string | null;
+  is_self_approved: boolean;
+  rejection_reason?: string | null;
+  decided_by?: number | null;
+  decided_at?: string | null;
+  disbursed_by?: number | null;
+  disbursed_by_name?: string | null;
+  disbursed_at?: string | null;
+  disbursement_transaction_id?: number | null;
+  disbursement_shift_id?: number | null;
+}
+
+export interface CancellationRequestListResponse {
+  items: CancellationRequestItem[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
 export interface ReportFilter {

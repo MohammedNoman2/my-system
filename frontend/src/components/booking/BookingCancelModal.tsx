@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ShieldAlert } from 'lucide-react';
 import api from '../../services/api';
+import { useAuthStore } from '../../context/authStore';
 import { useUIStore } from '../../context/uiStore';
 import { Modal } from '../common/Modal';
 import { Input } from '../common/Input';
-import { Select } from '../common/Select';
 import { Button } from '../common/Button';
-import { useActiveShift } from '../../hooks/useActiveShift';
-import { ShiftRequiredBanner } from '../cash/ShiftRequiredBanner';
 
 interface BookingCancelModalProps {
   booking: {
@@ -28,13 +26,12 @@ export function BookingCancelModal({
   onClose,
   onSuccess,
 }: BookingCancelModalProps) {
+  const { role } = useAuthStore();
   const [reason, setReason] = useState('');
-  const [refundAmount, setRefundAmount] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'bank_transfer'>('cash');
-  const [referenceNumber, setReferenceNumber] = useState('');
+  const [proposedRefund, setProposedRefund] = useState(0);
+  const [confirmCancelNow, setConfirmCancelNow] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const addToast = useUIStore((state) => state.addToast);
-  const { active: hasOpenShift, loading: shiftLoading } = useActiveShift();
 
   const creditApplied = Number(booking?.credit_applied || 0);
   const cashPaid = Math.max(
@@ -42,41 +39,63 @@ export function BookingCancelModal({
     Number((Number(booking?.paid_amount || 0) - creditApplied).toFixed(2))
   );
   const curr = (booking?.currency || 'YER').toUpperCase();
-  const clampedRefund = Math.min(cashPaid, Math.max(0, Number(refundAmount || 0)));
+  const clampedRefund = Math.min(cashPaid, Math.max(0, Number(proposedRefund || 0)));
   const retainedPenalty = Math.max(0, Number((cashPaid - clampedRefund).toFixed(2)));
 
   useEffect(() => {
     if (booking && isOpen) {
-      setRefundAmount(cashPaid);
+      setProposedRefund(cashPaid);
       setReason('');
-      setPaymentMethod('cash');
-      setReferenceNumber('');
+      setConfirmCancelNow(false);
     }
   }, [booking, isOpen, cashPaid]);
 
   if (!booking) return null;
 
-  const handleCancel = async (e: React.FormEvent) => {
+  const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reason.trim()) {
-      addToast('يرجى كتابة سبب الإلغاء', 'error');
+    if (reason.trim().length < 5) {
+      addToast('سبب طلب الإلغاء إلزامي (5 أحرف على الأقل)', 'error');
       return;
     }
 
     setIsLoading(true);
     try {
-      await api.post(`/bookings/${booking.id}/cancel`, {
+      await api.post(`/bookings/${booking.id}/cancellation-requests`, {
         reason: reason.trim(),
-        refund_amount: Number(clampedRefund.toFixed(2)),
-        payment_method: paymentMethod,
-        reference_number: paymentMethod === 'bank_transfer' ? (referenceNumber.trim() || null) : null,
+        proposed_refund: Number(clampedRefund.toFixed(2)),
       });
-      addToast('تم إلغاء الحجز وتحديث الأثر المالي ورصيد العميل بنجاح', 'success');
+      addToast('تم رفع طلب الإلغاء بنجاح وبانتظار الاعتماد', 'success');
       onSuccess();
       onClose();
     } catch (err: any) {
-      const msg = err.response?.data?.detail || 'فشل إلغاء الحجز';
-      addToast(msg, 'error');
+      addToast(err.response?.data?.detail || 'فشل رفع طلب الإلغاء', 'error');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleCancelNow = async () => {
+    if (reason.trim().length < 5) {
+      addToast('سبب الإلغاء إلزامي (5 أحرف على الأقل)', 'error');
+      return;
+    }
+    if (!confirmCancelNow) {
+      setConfirmCancelNow(true);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await api.post(`/bookings/${booking.id}/cancel-now`, {
+        reason: reason.trim(),
+        proposed_refund: Number(clampedRefund.toFixed(2)),
+      });
+      addToast('تم الإلغاء الفوري والاعتماد الذاتي للحجز بنجاح', 'success');
+      onSuccess();
+      onClose();
+    } catch (err: any) {
+      addToast(err.response?.data?.detail || 'فشل الإلغاء الفوري للحجز', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -86,22 +105,21 @@ export function BookingCancelModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`إلغاء الحجز رقم (${booking.ticket_number})`}
-      description="سيتم تغيير حالة الحجز إلى ملغي وتحديث الأثر المالي على رصيد العميل"
+      title={`رفع طلب إلغاء التذكرة (${booking.ticket_number})`}
+      description="يرفع الطلب للمراجعة والاعتماد قبل عكس القيود المحاسبية وصرف الاسترداد"
       size="md"
     >
-      <form onSubmit={handleCancel} className="space-y-4">
-        <ShiftRequiredBanner visible={clampedRefund > 0 && !shiftLoading && !hasOpenShift} />
+      <form onSubmit={handleSubmitRequest} className="space-y-4">
         <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p>
-              تنبيه: المبلغ المدفوع نقداً في هذا الحجز هو ({cashPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {curr}).
-              أي مبلغ مسترد نقداً سيتم خصمه من الصندوق/البنك ويُسجل في سجل التدقيق.
+              المبلغ المدفوع نقداً في هذا الحجز هو ({cashPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {curr}).
+              يبقى الحجز نشطاً دون أثر مالي حتى اعتماد الطلب، ويُصرف الاسترداد المعتمد لاحقاً من صفحة طلبات الإلغاء.
             </p>
             {creditApplied > 0 && (
               <p className="font-bold text-emerald-800">
-                سيتم تلقائياً إعادة الرصيد الدائن المخصوم ({creditApplied.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {curr}) إلى رصيد العميل المتاح في حسابه.
+                عند الاعتماد سيتم تلقائياً إعادة الرصيد الدائن المخصوم ({creditApplied.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {curr}) إلى رصيد العميل.
               </p>
             )}
           </div>
@@ -109,7 +127,7 @@ export function BookingCancelModal({
 
         <div>
           <label className="block text-sm font-semibold text-slate-700 mb-1">
-            سبب الإلغاء <span className="text-red-500">*</span>
+            سبب طلب الإلغاء <span className="text-red-500">* (5 أحرف على الأقل)</span>
           </label>
           <textarea
             required
@@ -123,17 +141,17 @@ export function BookingCancelModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input
-            label={`المبلغ المسترد للعميل (${curr})`}
+            label={`المبلغ المقترح للاسترداد (${curr})`}
             type="number"
             min={0}
             step="0.01"
             max={cashPaid}
-            value={refundAmount}
-            onChange={(e) => setRefundAmount(Number(e.target.value))}
+            value={proposedRefund}
+            onChange={(e) => setProposedRefund(Number(e.target.value))}
             helperText={`الحد الأقصى: ${cashPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}`}
           />
           <Input
-            label={`غرامة الإلغاء المحتجزة (${curr})`}
+            label={`الغرامة الناتجة (${curr})`}
             type="number"
             min={0}
             step="0.01"
@@ -141,43 +159,43 @@ export function BookingCancelModal({
             value={retainedPenalty}
             onChange={(e) => {
               const pen = Math.min(cashPaid, Math.max(0, Number(e.target.value) || 0));
-              setRefundAmount(Number((cashPaid - pen).toFixed(2)));
+              setProposedRefund(Number((cashPaid - pen).toFixed(2)));
             }}
-            helperText="تُرحّل تلقائياً إلى حساب غرامات الإلغاء (4201)"
+            helperText="تُرحّل عند الاعتماد إلى حساب غرامات الإلغاء (4201)"
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Select
-            label="قناة الاسترداد"
-            value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value as 'cash' | 'bank_transfer')}
-            options={[
-              { value: 'cash', label: 'نقداً من الصندوق (1101)' },
-              { value: 'bank_transfer', label: 'تحويل بنكي / صرافة (1102)' },
-            ]}
-          />
-          {paymentMethod === 'bank_transfer' && (
-            <Input
-              label="رقم المرجع / الحوالة"
-              value={referenceNumber}
-              onChange={(e) => setReferenceNumber(e.target.value)}
-              placeholder="مثال: REF-12345"
-            />
-          )}
-        </div>
+        {role === 'admin' && confirmCancelNow && (
+          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2">
+            <ShieldAlert className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <span>
+              تأكيد الإلغاء الفوري: سيتم إنشاء الطلب واعتماده ذاتياً وإلغاء الحجز فوراً في خطوة واحدة (دون صرف نقدي تلقائي). اضغط «تأكيد الإلغاء الفوري» للمتابعة.
+            </span>
+          </div>
+        )}
 
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-slate-100">
           <Button type="button" variant="ghost" onClick={onClose}>
             تراجع
           </Button>
+          {role === 'admin' && (
+            <Button
+              type="button"
+              variant="danger"
+              isLoading={isLoading}
+              disabled={reason.trim().length < 5}
+              onClick={handleCancelNow}
+            >
+              {confirmCancelNow ? 'تأكيد الإلغاء الفوري' : 'إلغاء فوري (اعتماد ذاتي)'}
+            </Button>
+          )}
           <Button
             type="submit"
-            variant="danger"
+            variant="primary"
             isLoading={isLoading}
-            disabled={clampedRefund > 0 && !shiftLoading && !hasOpenShift}
+            disabled={reason.trim().length < 5}
           >
-            تأكيد إلغاء الحجز
+            رفع طلب الإلغاء
           </Button>
         </div>
       </form>

@@ -336,14 +336,22 @@ async def _run_7c1_tests():
         assert yer_cl["main_box_funding"] == 0.0
         assert yer_cl["difference"] == 0.0
 
-        # محاولة إلغاء الحجز باسترداد 1000 بلا وردية -> 400 والحجز لم يتغير
-        r_cancel_no_sh = await client.post(
-            f"/api/bookings/{paid_bk_id}/cancel",
-            json={"reason": "اختبار بدون وردية", "refund_amount": 1000, "payment_method": "cash"},
+        # اعتماد طلب الإلغاء بمبلغ مسترد 1500 بدون وردية ينجح (الاعتماد لا يشترط وردية)، ثم محاولة الصرف بلا وردية -> 400
+        r_cancel_now = await client.post(
+            f"/api/bookings/{paid_bk_id}/cancel-now",
+            json={"reason": "استرداد بتمويل الصندوق الرئيسي", "proposed_refund": 1500},
             headers=adm_hdr,
         )
-        assert r_cancel_no_sh.status_code == 400
-        assert "لا توجد وردية مفتوحة" in r_cancel_no_sh.json()["detail"]
+        assert r_cancel_now.status_code == 201, r_cancel_now.text
+        cr_7c1_id = r_cancel_now.json()["id"]
+
+        r_disb_no_sh = await client.post(
+            f"/api/cancellation-requests/{cr_7c1_id}/disburse",
+            json={"payment_method": "cash"},
+            headers=adm_hdr,
+        )
+        assert r_disb_no_sh.status_code == 400
+        assert "لا توجد وردية مفتوحة" in r_disb_no_sh.json()["detail"]
 
         # إلغاء السند (void_voucher) ينجح بلا وردية!
         r_void_no_sh = await client.post(
@@ -394,8 +402,8 @@ async def _run_7c1_tests():
         sh_adm2_id = sh_adm2.json()["shift_id"]
 
         r_cancel_ok = await client.post(
-            f"/api/bookings/{paid_bk_id}/cancel",
-            json={"reason": "استرداد بتمويل الصندوق الرئيسي", "refund_amount": 1500, "payment_method": "cash"},
+            f"/api/cancellation-requests/{cr_7c1_id}/disburse",
+            json={"payment_method": "cash"},
             headers=adm_hdr,
         )
         assert r_cancel_ok.status_code == 200, r_cancel_ok.text

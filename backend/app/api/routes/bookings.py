@@ -14,6 +14,7 @@ from app.api.deps import (
 from app.core.database import get_db
 from app.core.config import office_today
 from app.models.booking import Booking, BookingStatus, BookingType
+from app.models.cancellation_request import CancellationRequest, CancellationStatus
 from app.models.booking_details import (
     FlightBookingDetail,
     ParcelBookingDetail,
@@ -41,6 +42,7 @@ from app.schemas.booking import (
     TicketSearchResponse,
     TransportBatchCreate,
 )
+from app.services.cancellation_service import get_open_cancellation_request
 from app.services.counter_service import get_next_reference_number
 from app.services.print_service import (
     generate_batch_html,
@@ -94,20 +96,6 @@ def format_booking_response(full_booking: Booking, role: UserRole):
     resp.last_modified_by_name = modifier_name
     resp.last_modified_at = full_booking.last_modified_at
     return resp
-
-
-def check_employee_24h_window(booking: Booking, current_user: User, action_label: str = "تعديل أو إلغاء"):
-    """Enforces the 24-hour modification/cancellation window for EMPLOYEE role."""
-    if current_user.role == UserRole.EMPLOYEE and booking.created_at:
-        created_dt = booking.created_at
-        if created_dt.tzinfo is None:
-            created_dt = created_dt.replace(tzinfo=timezone.utc)
-        elapsed_hours = (datetime.now(timezone.utc) - created_dt).total_seconds() / 3600.0
-        if elapsed_hours > 24.0:
-            raise HTTPException(
-                status_code=403,
-                detail=f"لا يمكن للموظف {action_label} الحجز بعد مرور 24 ساعة على إنشائه؛ يرجى مراجعة مدير النظام",
-            )
 
 
 async def _create_booking_core(
@@ -1098,6 +1086,23 @@ async def search_tickets(
     res = await db.execute(stmt.offset(offset).limit(limit))
     bookings = res.scalars().unique().all()
 
+    open_cancel_map: Dict[int, str] = {}
+    if bookings:
+        b_ids = [b.id for b in bookings]
+        cr_res = await db.execute(
+            select(CancellationRequest.booking_id, CancellationRequest.status).where(
+                CancellationRequest.booking_id.in_(b_ids),
+                CancellationRequest.status.in_(
+                    [
+                        CancellationStatus.PENDING_APPROVAL,
+                        CancellationStatus.APPROVED_PENDING_DISBURSEMENT,
+                    ]
+                ),
+            )
+        )
+        for bid, cr_st in cr_res.all():
+            open_cancel_map[bid] = cr_st.value if hasattr(cr_st, "value") else str(cr_st)
+
     items: List[TicketSearchItem] = []
     for b in bookings:
         pass_name = b.customer.name if b.customer else "عميل"
@@ -1172,6 +1177,7 @@ async def search_tickets(
                 supplier_name=b.supplier.name if b.supplier else None,
                 last_modified_by_name=b.last_modified_by_user.full_name if b.last_modified_by_user else None,
                 last_modified_at=b.last_modified_at,
+                cancellation_status=open_cancel_map.get(b.id),
                 currency=b.currency,
                 customer_id=b.customer_id,
                 customer_balance=cust_bal,
@@ -1445,158 +1451,12 @@ async def get_booking_journal_entries(
 @router.post("/{id}/cancel")
 async def cancel_booking(
     id: int,
-    data: BookingCancelRequest,
-    request: Request,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
 ):
-    if current_user.role == UserRole.ACCOUNTANT:
-        raise HTTPException(status_code=403, detail="المحاسب لا يملك صلاحية إلغاء الحجوزات")
-
-    stmt = select(Booking).where(Booking.id == id).options(selectinload(Booking.customer))
-    res = await db.execute(stmt)
-    booking = res.scalar_one_or_none()
-
-    if not booking:
-        raise HTTPException(status_code=404, detail="الحجز غير موجود")
-
-    if current_user.role == UserRole.EMPLOYEE and booking.employee_id != current_user.id:
-        raise HTTPException(status_code=403, detail="لا يمكنك إلغاء حجز تابع لموظف آخر")
-    check_employee_24h_window(booking, current_user, "إلغاء")
-
-    if booking.status == BookingStatus.CANCELLED:
-        raise HTTPException(status_code=400, detail="الحجز ملغي مسبقاً")
-
-    credit_applied_amt = Decimal(str(getattr(booking, "credit_applied", None) or 0)).quantize(Decimal("0.01"))
-    cash_paid_amt = max(
-        Decimal("0.00"),
-        (Decimal(str(booking.paid_amount)) - credit_applied_amt).quantize(Decimal("0.01")),
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="الإلغاء المباشر مغلق؛ استخدم طلب الإلغاء",
     )
-
-    if data.refund_amount > cash_paid_amt:
-        raise HTTPException(
-            status_code=400,
-            detail=f"المبلغ المسترد نقداً ({data.refund_amount}) لا يمكن أن يتجاوز المبلغ المدفوع نقداً ({cash_paid_amt})",
-        )
-
-    curr_str = booking.currency or "YER"
-    cash_acc = await get_payment_channel_account(db, data.payment_method, curr_str)
-    if data.refund_amount > 0 and cash_acc.code.startswith("1101-"):
-        current_cash_balance = await get_cash_balance_with_lock(db, curr_str)
-        if data.refund_amount > current_cash_balance:
-            raise HTTPException(
-                status_code=400,
-                detail=f"رصيد الصندوق النقدي ({current_cash_balance} {curr_str}) لا يكفي لاسترداد ({data.refund_amount})",
-            )
-
-    refund_shift = await require_open_shift(db, current_user.id) if data.refund_amount > 0 else None
-
-    now = datetime.now(timezone.utc)
-    old_data = {"status": booking.status.value, "paid": float(booking.paid_amount)}
-    orig_remaining = Decimal(str(booking.remaining_amount)).quantize(Decimal("0.01"))
-
-    booking.status = BookingStatus.CANCELLED
-    booking.cancelled_at = now
-    booking.cancelled_by = current_user.id
-    booking.cancellation_reason = data.reason
-    booking.refund_amount = data.refund_amount
-    booking.remaining_amount = Decimal("0.00")
-
-    customer = booking.customer
-
-    # Double-Entry Reverse Accounting for Cancellation
-    je_cancel_ref = await get_next_reference_number(db, "JE")
-    cust_acc = await get_entity_account(db, "customer", customer.id, curr_str, customer.name if customer else "")
-    sales_acc = await get_account_by_code(db, f"4101-{curr_str}")
-    cancel_fee_acc = await get_account_by_code(db, f"4201-{curr_str}")
-
-    cancel_lines = [
-        # Debit Sales Revenue to reverse the initial sale
-        {"account_id": sales_acc.id, "debit": booking.selling_price, "credit": Decimal("0.0000")},
-    ]
-
-    # Credit Customer AR for remaining debt being cancelled PLUS any credit_applied consumed at booking creation
-    cust_credit_reversal = (orig_remaining + credit_applied_amt).quantize(Decimal("0.01"))
-    if cust_credit_reversal > Decimal("0.00"):
-        cancel_lines.append(
-            {"account_id": cust_acc.id, "debit": Decimal("0.0000"), "credit": cust_credit_reversal}
-        )
-
-    # Credit Cash for the refund paid back to the customer
-    if data.refund_amount > 0:
-        cancel_lines.append(
-            {"account_id": cash_acc.id, "debit": Decimal("0.0000"), "credit": data.refund_amount}
-        )
-
-    # The office retains penalty from the cash portion = cash_paid_amt - refund_amount -> Credit Cancellation Fee Revenue
-    retained_penalty = (cash_paid_amt - Decimal(str(data.refund_amount))).quantize(Decimal("0.01"))
-    if retained_penalty > Decimal("0.00"):
-        cancel_lines.append(
-            {"account_id": cancel_fee_acc.id, "debit": Decimal("0.0000"), "credit": retained_penalty}
-        )
-
-    # Reverse Supplier AP and Cost of Sales if booking had cost
-    if booking.cost_price > 0 and booking.supplier_id:
-        cogs_acc = await get_account_by_code(db, f"5101-{curr_str}")
-        supp_acc = await get_entity_account(db, "supplier", booking.supplier_id, curr_str)
-        cancel_lines.append(
-            {"account_id": supp_acc.id, "debit": booking.cost_price, "credit": Decimal("0.0000")}
-        )
-        cancel_lines.append(
-            {"account_id": cogs_acc.id, "debit": Decimal("0.0000"), "credit": booking.cost_price}
-        )
-
-    await create_journal_entry(
-        session=db,
-        entry_number=je_cancel_ref,
-        reference_type="CANCEL",
-        reference_id=booking.ticket_number,
-        currency=curr_str,
-        description=f"قيد إلغاء الحجز {booking.ticket_number} - المسترد: {data.refund_amount} {curr_str} - السبب: {data.reason}",
-        lines_data=cancel_lines,
-    )
-
-    if customer:
-        customer.balance = await get_entity_balance(db, "customer", customer.id)
-    if booking.supplier_id:
-        supp_obj = await db.get(Supplier, booking.supplier_id)
-        if supp_obj:
-            supp_obj.balance = await get_entity_balance(db, "supplier", supp_obj.id)
-
-    # If money is refunded back to customer, record payment_out and link to active shift (all channels)
-    if data.refund_amount > 0 and customer:
-        active_shift = refund_shift or await require_open_shift(db, current_user.id)
-        py_ref = await get_next_reference_number(db, "PY")
-        refund_record = FinancialTransaction(
-            transaction_id=py_ref,
-            type=TransactionType.PAYMENT_OUT,
-            entity_type=EntityType.CUSTOMER,
-            entity_id=customer.id,
-            amount=data.refund_amount,
-            currency=booking.currency,
-            payment_method=data.payment_method,
-            reference_number=data.reference_number,
-            notes=f"مبلغ مسترد لإلغاء الحجز {booking.ticket_number}: {data.reason}",
-            transaction_date=office_today(),
-            booking_id=booking.id,
-            created_by=current_user.id,
-            shift_id=active_shift.id if active_shift else None,
-        )
-        db.add(refund_record)
-
-    await log_audit_event(
-        db,
-        "UPDATE",
-        "bookings",
-        user=current_user,
-        record_id=booking.id,
-        old_data=old_data,
-        new_data={"status": "cancelled", "refund_amount": float(data.refund_amount)},
-        request=request,
-    )
-
-    await db.commit()
-    return {"message": "تم إلغاء الحجز وتحديث الأثر المالي بنجاح"}
 
 
 @router.post("/{id}/postpone")
@@ -1625,6 +1485,9 @@ async def postpone_booking(
 
     if booking.status == BookingStatus.CANCELLED:
         raise HTTPException(status_code=400, detail="لا يمكن تأجيل حجز ملغي")
+
+    if await get_open_cancellation_request(db, booking.id):
+        raise HTTPException(status_code=400, detail="لا يمكن تعديل الحجز لوجود طلب إلغاء مفتوح عليه")
 
     target_date = data.new_departure_date or data.new_travel_date
     if not target_date:
@@ -1706,6 +1569,9 @@ async def reroute_booking(
 
     if booking.status == BookingStatus.CANCELLED:
         raise HTTPException(status_code=400, detail="لا يمكن تغيير مسار حجز ملغي")
+
+    if await get_open_cancellation_request(db, booking.id):
+        raise HTTPException(status_code=400, detail="لا يمكن تعديل الحجز لوجود طلب إلغاء مفتوح عليه")
 
     diff_val = Decimal(str(data.price_difference))
     is_financial = diff_val != Decimal("0.00")
@@ -1846,6 +1712,9 @@ async def update_booking_costing(
 
     if booking.status == BookingStatus.CANCELLED:
         raise HTTPException(status_code=400, detail="لا يمكن تعديل تكلفة أو مورد حجز ملغي")
+
+    if await get_open_cancellation_request(db, booking.id):
+        raise HTTPException(status_code=400, detail="لا يمكن تعديل الحجز لوجود طلب إلغاء مفتوح عليه")
 
     clean_reason = (data.reason or "").strip()
     if len(clean_reason) < 5:

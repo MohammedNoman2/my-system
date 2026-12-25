@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -14,7 +14,9 @@ import {
   ChevronDown,
   Search,
   PlusCircle,
+  XCircle,
 } from 'lucide-react';
+import api from '../../services/api';
 import { useAuthStore } from '../../context/authStore';
 import { useUIStore } from '../../context/uiStore';
 import { useSettingsStore } from '../../context/settingsStore';
@@ -40,6 +42,12 @@ const navItems: NavItem[] = [
     href: '/finance',
     icon: <Receipt className="w-5 h-5" />,
     allowedRoles: ['admin', 'accountant', 'employee'], // Employee can access vouchers
+  },
+  {
+    title: 'طلبات الإلغاء',
+    href: '/cancellation-requests',
+    icon: <XCircle className="w-5 h-5" />,
+    allowedRoles: ['admin', 'accountant', 'employee'],
   },
   {
     title: 'العملاء',
@@ -76,6 +84,19 @@ export function Sidebar() {
   const isTicketsActive =
     location.pathname.startsWith('/bookings') || location.pathname.includes('/tickets');
   const [ticketsMenuOpen, setTicketsMenuOpen] = useState(true);
+  const [cancelBadgeCount, setCancelBadgeCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (!role) return;
+    const targetStatus =
+      role === 'admin' || role === 'accountant'
+        ? 'pending_approval'
+        : 'approved_pending_disbursement';
+    api
+      .get('/cancellation-requests', { params: { status: targetStatus, limit: 1 } })
+      .then((res) => setCancelBadgeCount(Number(res.data?.total || 0)))
+      .catch(() => {});
+  }, [role, location.pathname]);
 
   const roleLabels: Record<UserRole, { label: string; badgeClass: string }> = {
     admin: { label: 'مدير النظام', badgeClass: 'bg-red-100 text-red-800' },
@@ -237,7 +258,12 @@ export function Sidebar() {
                 }
               >
                 <span className="shrink-0">{item.icon}</span>
-                <span className="truncate">{item.title}</span>
+                <span className="truncate flex-1">{item.title}</span>
+                {item.href === '/cancellation-requests' && cancelBadgeCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-500 text-white">
+                    {cancelBadgeCount}
+                  </span>
+                )}
               </NavLink>
             ))}
         </nav>

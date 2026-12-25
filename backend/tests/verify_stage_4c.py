@@ -23,7 +23,9 @@ from app.schemas.booking import (
     FlightTicketType,
     VisaDetailCreate,
 )
-from app.api.routes.bookings import cancel_booking, create_booking
+from app.api.routes.bookings import create_booking
+from app.api.routes.cancellation_requests import cancel_booking_now_admin, disburse_cancellation_request
+from app.schemas.cancellation_request import CancellationCancelNowCreate, CancellationDisburseRequest
 from app.api.routes.finance import (
     AllocationItem,
     ReceiptVoucherV2Create,
@@ -225,9 +227,9 @@ async def run_stage_4c_verification():
         # First verify refunding > cash_paid (105 > 100) is rejected with 400
         over_refund_blocked = False
         try:
-            await cancel_booking(
+            await cancel_booking_now_admin(
                 id=vi_2.id,
-                data=BookingCancelRequest(reason="اختبار تجاوز النقد", refund_amount=Decimal("105.00")),
+                data=CancellationCancelNowCreate(reason="اختبار تجاوز النقد", proposed_refund=Decimal("105.00")),
                 request=req,
                 current_user=admin,
                 db=db,
@@ -237,10 +239,17 @@ async def run_stage_4c_verification():
             over_refund_blocked = True
         assert over_refund_blocked, "Expected 400 when refund_amount exceeds cash_paid_amt (100.00 SAR)"
 
-        # Now cancel vi_2 with 80.00 SAR cash refund (20.00 SAR penalty retained)
-        await cancel_booking(
+        # Now cancel vi_2 with 80.00 SAR cash refund (20.00 SAR penalty retained) and disburse it
+        cr_vi2 = await cancel_booking_now_admin(
             id=vi_2.id,
-            data=BookingCancelRequest(reason="إلغاء مع استعادة الرصيد الدائن", refund_amount=Decimal("80.00")),
+            data=CancellationCancelNowCreate(reason="إلغاء مع استعادة الرصيد الدائن", proposed_refund=Decimal("80.00")),
+            request=req,
+            current_user=admin,
+            db=db,
+        )
+        await disburse_cancellation_request(
+            id=cr_vi2.id,
+            data=CancellationDisburseRequest(payment_method=PaymentMethod.CASH),
             request=req,
             current_user=admin,
             db=db,
